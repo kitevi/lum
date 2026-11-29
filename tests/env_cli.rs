@@ -89,6 +89,33 @@ fn env_set_opencode_emits_export_and_list_shows_it() {
 }
 
 #[test]
+fn env_set_deeprelay_emits_export_and_list_shows_it() {
+    let home = TempDir::new().unwrap();
+
+    lum_with_env(&home)
+        .args(["env", "set", "deeprelay", "dr-key"])
+        .assert()
+        .success()
+        .stdout("export DEEPRELAY_API_KEY='dr-key'\n");
+
+    lum_with_env(&home)
+        .args(["env", "list"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "  deeprelay   DEEPRELAY_API_KEY        = ********",
+        ));
+
+    lum_with_env(&home)
+        .args(["env", "init"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "export DEEPRELAY_API_KEY='dr-key'",
+        ));
+}
+
+#[test]
 fn env_set_opendesign_resolves_to_api_key_variable() {
     let home = TempDir::new().unwrap();
 
