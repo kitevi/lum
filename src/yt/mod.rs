@@ -17,6 +17,7 @@ pub fn run(command: YtCommand) -> Result<()> {
         YtCommand::Audio { urls } => {
             let args = args::audio_args();
             let dest_dir = output_dirs::audio_dir();
+            let urls = expand_urls(urls)?;
             run_yt_dlp(&yt_dlp, &args, &dest_dir, &urls)
         }
         YtCommand::Video { height, urls } => {
@@ -26,6 +27,7 @@ pub fn run(command: YtCommand) -> Result<()> {
             )?;
             let args = args::video_args(height);
             let dest_dir = output_dirs::video_dir();
+            let urls = expand_urls(urls)?;
             run_yt_dlp(&yt_dlp, &args, &dest_dir, &urls)
         }
         YtCommand::Album { urls } => {
@@ -61,6 +63,38 @@ pub fn run(command: YtCommand) -> Result<()> {
     }
 }
 
+/// The URLs to download. An argument that names an existing file is read as
+/// a list of URLs, one per line; anything else is a URL for yt-dlp. As with
+/// yt-dlp's own `-a`, blank lines and lines starting with `#`, `;` or `]`
+/// in a list are ignored.
+fn expand_urls(args: Vec<String>) -> Result<Vec<String>> {
+    let mut urls = Vec::new();
+    for arg in args {
+        let path = Path::new(&arg);
+        if !arg.contains("://") && path.is_file() {
+            let text = std::fs::read_to_string(path)
+                .with_context(|| format!("failed to read {}", path.display()))?;
+            urls.extend(
+                text.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty() && !line.starts_with(['#', ';', ']']))
+                    .map(str::to_owned),
+            );
+        } else if !arg.contains("://") && arg.contains(['/', '\\']) {
+            // Looks like a path, not a URL or a bare video ID: a typo'd file
+            // name would otherwise surface as yt-dlp's "not a valid URL".
+            anyhow::bail!("{arg} is neither a URL nor an existing file");
+        } else {
+            urls.push(arg);
+        }
+    }
+    if urls.is_empty() {
+        anyhow::bail!("no URLs found in the arguments");
+    }
+    Ok(urls)
+}
+
+/// Runs yt-dlp once per URL, in order, and stops at the first that fails.
 fn run_yt_dlp(
     binary: &Path,
     extra_args: &[String],
@@ -69,18 +103,104 @@ fn run_yt_dlp(
 ) -> Result<()> {
     std::fs::create_dir_all(dest_dir)?;
 
-    let mut cmd = std::process::Command::new(binary);
-    cmd.args(extra_args).arg("-P").arg(dest_dir).args(urls);
-
     // Pass through stdio so yt-dlp owns the terminal experience
     use std::process::Stdio;
-    cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit());
-
-    let status = cmd.status()?;
-    if !status.success() {
-        anyhow::bail!("yt-dlp exited with code {:?}", status.code());
+    for url in urls {
+        let status = std::process::Command::new(binary)
+            .args(extra_args)
+            .arg("-P")
+            .arg(dest_dir)
+            .arg(url)
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .status()?;
+        if !status.success() {
+            anyhow::bail!("yt-dlp exited with code {:?} for {url}", status.code());
+        }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expand_urls;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn write_list(dir: &tempfile::TempDir, content: &str) -> String {
+        let file = dir.path().join("urls.txt");
+        std::fs::write(&file, content).unwrap();
+        file.to_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn plain_urls_pass_through() {
+        assert_eq!(
+            expand_urls(args(&["https://x.com/1", "dQw4w9WgXcQ"])).unwrap(),
+            ["https://x.com/1", "dQw4w9WgXcQ"]
+        );
+    }
+
+    #[test]
+    fn existing_file_lines_become_urls_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_list(
+            &dir,
+            "# a comment\nhttps://x.com/1\n\n  https://x.com/2  \n; yt-dlp comment\n",
+        );
+        assert_eq!(
+            expand_urls(vec![file]).unwrap(),
+            ["https://x.com/1", "https://x.com/2"]
+        );
+    }
+
+    #[test]
+    fn urls_and_files_keep_their_argument_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_list(&dir, "https://x.com/from-file\n");
+        assert_eq!(
+            expand_urls(vec![
+                "https://x.com/before".into(),
+                file,
+                "https://x.com/after".into()
+            ])
+            .unwrap(),
+            [
+                "https://x.com/before",
+                "https://x.com/from-file",
+                "https://x.com/after"
+            ]
+        );
+    }
+
+    #[test]
+    fn every_comment_marker_yt_dlp_knows_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_list(&dir, "#hash\n;semicolon\n]bracket\nhttps://x.com/1\n");
+        assert_eq!(expand_urls(vec![file]).unwrap(), ["https://x.com/1"]);
+    }
+
+    #[test]
+    fn a_file_with_only_comments_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write_list(&dir, "#only a comment\n");
+        assert!(expand_urls(vec![file]).is_err());
+    }
+
+    #[test]
+    fn no_arguments_is_an_error() {
+        assert!(expand_urls(vec![]).is_err());
+    }
+
+    #[test]
+    fn a_path_that_does_not_exist_is_an_error_naming_it() {
+        let err = expand_urls(args(&["some/dir/no-such-file.txt"]))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("no-such-file.txt"), "{err}");
+    }
 }
 
 mod output_dirs {

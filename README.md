@@ -7,6 +7,7 @@ The most useful commands for new users are:
 - `lum env` — manage API-key-style environment variables and add lum's managed tool directory to your shell `PATH`.
 - `lum apps` — install and update desktop apps like mGBA on Linux, macOS and Windows, and keep their settings.
 - `lum radio random` — play a random built-in station, never the one already playing.
+- `lum yt` — download audio or video from YouTube with yt-dlp, one URL at a time or from a file of URLs.
 
 ## Install
 

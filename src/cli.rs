@@ -419,8 +419,8 @@ pub enum YtCommand {
     /// Download audio from YouTube URL(s).
     #[usage(effect = "write")]
     Audio {
-        /// YouTube URL(s) to download.
-        #[usage(required = true, value_hint = usage_rs::ValueHint::Url)]
+        /// YouTube URL(s), or file(s) with one URL per line, to download.
+        #[usage(required = true, value_hint = usage_rs::ValueHint::AnyPath)]
         urls: Vec<String>,
     },
     /// Download video from YouTube URL(s).
@@ -429,8 +429,8 @@ pub enum YtCommand {
         /// Maximum video height in pixels.
         #[usage(long, default = "1440", value_hint = usage_rs::ValueHint::Other)]
         height: u32,
-        /// YouTube URL(s) to download.
-        #[usage(required = true, value_hint = usage_rs::ValueHint::Url)]
+        /// YouTube URL(s), or file(s) with one URL per line, to download.
+        #[usage(required = true, value_hint = usage_rs::ValueHint::AnyPath)]
         urls: Vec<String>,
     },
     /// Download an album or playlist from YouTube URL(s).
@@ -649,6 +649,17 @@ mod tests {
             Commands::Yt {
                 command: YtCommand::Video { height, .. },
             } => assert_eq!(height, 720),
+            _ => panic!("expected yt video"),
+        }
+    }
+
+    #[test]
+    fn yt_urls_and_files_share_one_positional_list() {
+        let cli = parse(&["yt", "video", "urls.txt", "https://x.com/v"]);
+        match cli.command {
+            Commands::Yt {
+                command: YtCommand::Video { urls, .. },
+            } => assert_eq!(urls, ["urls.txt", "https://x.com/v"]),
             _ => panic!("expected yt video"),
         }
     }

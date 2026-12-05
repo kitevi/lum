@@ -93,7 +93,6 @@ fn mirror_tags_complete_once_each() {
 fn other_values_complete_nothing_and_directories_complete_directories() {
     let config = TempDir::new().unwrap();
     for line in [
-        "lum yt audio ",
         "lum yt video --height ",
         "lum backup restore bio ",
         "lum env set openrouter ",
@@ -104,4 +103,6 @@ fn other_values_complete_nothing_and_directories_complete_directories() {
         complete(&config, line).stdout(is_empty().trim());
     }
     complete(&config, "lum repos scan ").stdout(contains("\u{1}dirs"));
+    // URLs may also be files holding a list of them.
+    complete(&config, "lum yt audio ").stdout(contains("\u{1}files"));
 }

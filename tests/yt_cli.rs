@@ -161,6 +161,159 @@ fn yt_video_accepts_height_flag() {
         .stderr(predicates::str::contains("ffmpeg not found on PATH"));
 }
 
+/// Fake yt-dlp and ffmpeg that exit 0, where yt-dlp appends every argument
+/// it is given to `log_file`, one per line; `failing_url` makes it exit 2.
+fn lum_with_logging_download_tools(
+    home: &TempDir,
+    log_file: &std::path::Path,
+    failing_url: Option<&str>,
+) -> Command {
+    let bin_dir = home.path().join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+
+    let mut script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\n",
+        log_file.display()
+    );
+    if let Some(failing) = failing_url {
+        script.push_str(&format!("case \"$*\" in *{failing}*) exit 2;; esac\n"));
+    }
+    script.push_str("exit 0\n");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for name in ["yt-dlp", "ffmpeg"] {
+            let path = bin_dir.join(name);
+            std::fs::write(&path, &script).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    let mut cmd = Command::cargo_bin("lum").unwrap();
+    cmd.env("XDG_CONFIG_HOME", home.path().join("config"))
+        .env("XDG_DATA_HOME", home.path().join("data"))
+        .env("PATH", &bin_dir);
+    cmd
+}
+
+fn urls_logged(log_file: &std::path::Path) -> Vec<String> {
+    let logged = std::fs::read_to_string(log_file).unwrap();
+    logged
+        .lines()
+        .filter(|line| line.starts_with("http"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn yt_video_downloads_urls_from_a_file_one_at_a_time_in_order() {
+    let home = TempDir::new().unwrap();
+    let log = home.path().join("ytdlp.log");
+    let file = home.path().join("urls.txt");
+    std::fs::write(
+        &file,
+        "# queued\nhttps://example.com/first\n\nhttps://example.com/second\n",
+    )
+    .unwrap();
+
+    lum_with_logging_download_tools(&home, &log, None)
+        .args(["yt", "video"])
+        .arg(&file)
+        .assert()
+        .success();
+
+    // One yt-dlp run per URL, so the URL is the last argument of each run.
+    assert_eq!(
+        urls_logged(&log),
+        ["https://example.com/first", "https://example.com/second"]
+    );
+}
+
+#[test]
+fn yt_audio_downloads_urls_from_a_file() {
+    let home = TempDir::new().unwrap();
+    let log = home.path().join("ytdlp.log");
+    let file = home.path().join("urls.txt");
+    std::fs::write(&file, "https://example.com/song\n").unwrap();
+
+    lum_with_logging_download_tools(&home, &log, None)
+        .args(["yt", "audio"])
+        .arg(&file)
+        .assert()
+        .success()
+        .stderr(predicates::str::is_empty());
+
+    assert_eq!(urls_logged(&log), ["https://example.com/song"]);
+}
+
+#[test]
+fn yt_files_and_urls_download_in_argument_order() {
+    let home = TempDir::new().unwrap();
+    let log = home.path().join("ytdlp.log");
+    let file = home.path().join("urls.txt");
+    std::fs::write(&file, "https://example.com/from-file\n").unwrap();
+
+    lum_with_logging_download_tools(&home, &log, None)
+        .args(["yt", "video"])
+        .arg("https://example.com/from-args")
+        .arg(&file)
+        .assert()
+        .success();
+
+    assert_eq!(
+        urls_logged(&log),
+        [
+            "https://example.com/from-args",
+            "https://example.com/from-file"
+        ]
+    );
+}
+
+#[test]
+fn yt_file_stops_at_the_first_failing_url() {
+    let home = TempDir::new().unwrap();
+    let log = home.path().join("ytdlp.log");
+    let file = home.path().join("urls.txt");
+    std::fs::write(
+        &file,
+        "https://example.com/good\nhttps://example.com/bad\nhttps://example.com/never\n",
+    )
+    .unwrap();
+
+    lum_with_logging_download_tools(&home, &log, Some("example.com/bad"))
+        .args(["yt", "video"])
+        .arg(&file)
+        .assert()
+        .failure()
+        .stderr(
+            predicates::str::contains("yt-dlp exited with code")
+                .and(predicates::str::contains("https://example.com/bad")),
+        );
+
+    assert_eq!(
+        urls_logged(&log),
+        ["https://example.com/good", "https://example.com/bad"]
+    );
+}
+
+#[test]
+fn yt_file_that_does_not_exist_is_an_error_naming_it() {
+    let home = TempDir::new().unwrap();
+    let log = home.path().join("ytdlp.log");
+
+    lum_with_logging_download_tools(&home, &log, None)
+        .args(["yt", "video"])
+        .arg(home.path().join("missing.txt"))
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("missing.txt"));
+    assert!(
+        !log.exists(),
+        "yt-dlp must not run when the file cannot be read"
+    );
+}
+
 // --- `lum yt rss` ---
 
 const RSS_TEST_CHANNEL_URL: &str = "https://www.youtube.com/@phoboukaideimou/videos";

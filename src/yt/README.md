@@ -5,11 +5,17 @@
 ## CLI Shape
 
 ```sh
-lum yt audio <URL...>              # Audio → ~/Music
-lum yt video [--height N] <URL...> # Video → ~/Movies, 1440p at most unless --height says otherwise
-lum yt album <URL...>              # Album/playlist → ~/Music
+lum yt audio <URL|FILE...>              # Audio → ~/Music
+lum yt video [--height N] <URL|FILE...> # Video → ~/Movies, 1440p at most unless --height says otherwise
+lum yt album <URL...>                   # Album/playlist → ~/Music
 lum yt rss [--id-only] [--videos-only] <URL...>  # Channel RSS feed URL(s)
 ```
+
+## URL files
+
+`audio` and `video` take any mix of URLs and files. An argument that is an existing file (and has no `://`) is read as a list: one URL per line, with blank lines and lines starting with `#`, `;` or `]` ignored, as with yt-dlp's own `-a`. URLs are downloaded in argument order. An argument with a path separator that is neither a URL nor an existing file is an error naming it, so a typo'd file name doesn't surface as yt-dlp's "not a valid URL". Either way at least one URL is needed.
+
+Each URL is downloaded by its own yt-dlp run, in order, and lum stops at the first that fails, naming the URL (ADR-0038).
 
 ## Dependencies
 
@@ -23,7 +29,7 @@ Earlier versions downloaded both into `data_dir()/deps/`. lum ignores those copi
 ## Architecture
 
 - `rss.rs` — video/channel classification (playlists rejected), channel-ID resolution via a single `yt-dlp -J --flat-playlist` fetch, and feed-URL builders (per-channel `channel_id` feed plus long-form-only `UULF` playlist feed)
-- `mod.rs` — CLI dispatch, the yt-dlp and ffmpeg lookups on `$PATH`, yt-dlp invocation with `-P` for output directory
+- `mod.rs` — CLI dispatch, the yt-dlp and ffmpeg lookups on `$PATH`, URL-file expansion (`expand_urls`), and one yt-dlp invocation per URL with `-P` for output directory
 - `args.rs` — argument construction for each subcommand (base flags, format selectors, output templates, metadata cleanup)
 
 ## Album folder naming
