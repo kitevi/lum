@@ -427,7 +427,7 @@ pub enum YtCommand {
     #[usage(effect = "write")]
     Video {
         /// Maximum video height in pixels.
-        #[usage(long, default = "1080", value_hint = usage_rs::ValueHint::Other)]
+        #[usage(long, default = "1440", value_hint = usage_rs::ValueHint::Other)]
         height: u32,
         /// YouTube URL(s) to download.
         #[usage(required = true, value_hint = usage_rs::ValueHint::Url)]
@@ -632,12 +632,23 @@ mod tests {
     }
 
     #[test]
-    fn yt_video_height_defaults_to_1080() {
+    fn yt_video_height_defaults_to_1440() {
         let cli = parse(&["yt", "video", "https://www.youtube.com/watch?v=x"]);
         match cli.command {
             Commands::Yt {
                 command: YtCommand::Video { height, .. },
-            } => assert_eq!(height, 1080),
+            } => assert_eq!(height, 1440),
+            _ => panic!("expected yt video"),
+        }
+    }
+
+    #[test]
+    fn yt_video_height_accepts_a_limit() {
+        let cli = parse(&["yt", "video", "--height", "720", "https://x.com/v"]);
+        match cli.command {
+            Commands::Yt {
+                command: YtCommand::Video { height, .. },
+            } => assert_eq!(height, 720),
             _ => panic!("expected yt video"),
         }
     }

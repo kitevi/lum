@@ -76,8 +76,17 @@ fn audio_specific_args() -> Vec<String> {
     ]
 }
 
-fn video_specific_args(h: u32) -> Vec<String> {
-    let args = vec![
+/// The format selector `lum yt video` passes to yt-dlp.
+///
+/// The best video up to `height` and of any codec, merged with the best audio
+/// of any codec. Only a video without a separate audio track falls back to one
+/// file, capped at the same height.
+pub fn video_format_selector(height: u32) -> String {
+    format!("bestvideo[height<={height}]+bestaudio/best[height<={height}]/best")
+}
+
+fn video_specific_args(height: u32) -> Vec<String> {
+    vec![
         "--sub-langs".into(),
         "en.*".into(),
         "--write-subs".into(),
@@ -85,9 +94,8 @@ fn video_specific_args(h: u32) -> Vec<String> {
         "-o".into(),
         "%(title)s (%(upload_date>%Y-%m-%d)s) [%(height)sp %(id)s].%(ext)s".into(),
         "-f".into(),
-        format!("bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"),
-    ];
-    args
+        video_format_selector(height),
+    ]
 }
 
 fn album_specific_args(urls: &[String]) -> Vec<String> {
@@ -208,21 +216,38 @@ mod tests {
         assert!(args[o_idx + 1].contains("%(album_artist,artist|Unknown Artist)s"));
     }
 
-    #[test]
-    fn video_args_cap_height() {
-        let args = video_args(1080);
+    fn format_after_flag(args: &[String]) -> &str {
         let f_idx = args.iter().position(|a| a == "-f").unwrap();
-        let format = &args[f_idx + 1];
-        assert!(format.contains("height<=1080"));
+        &args[f_idx + 1]
     }
 
     #[test]
-    fn video_args_custom_height() {
+    fn video_args_default_height_caps_both_choices() {
+        // 1440 is the `--height` default in `cli.rs`.
+        let args = video_args(1440);
+        assert_eq!(
+            format_after_flag(&args),
+            "bestvideo[height<=1440]+bestaudio/best[height<=1440]/best"
+        );
+    }
+
+    #[test]
+    fn video_args_custom_height_caps_both_choices() {
         let args = video_args(2160);
-        let f_idx = args.iter().position(|a| a == "-f").unwrap();
-        let format = &args[f_idx + 1];
-        assert!(format.contains("height<=2160"));
-        assert!(!format.contains("height<=1080"));
+        assert_eq!(
+            format_after_flag(&args),
+            "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best"
+        );
+    }
+
+    #[test]
+    fn video_args_keep_the_output_template() {
+        let args = video_args(1440);
+        let o_idx = args.iter().position(|a| a == "-o").unwrap();
+        assert_eq!(
+            args[o_idx + 1],
+            "%(title)s (%(upload_date>%Y-%m-%d)s) [%(height)sp %(id)s].%(ext)s"
+        );
     }
 
     #[test]

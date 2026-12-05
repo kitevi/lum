@@ -6,7 +6,7 @@
 
 ```sh
 lum yt audio <URL...>              # Audio → ~/Music
-lum yt video [--height N] <URL...> # Video → ~/Movies
+lum yt video [--height N] <URL...> # Video → ~/Movies, 1440p at most unless --height says otherwise
 lum yt album <URL...>              # Album/playlist → ~/Music
 lum yt rss [--id-only] [--videos-only] <URL...>  # Channel RSS feed URL(s)
 ```
@@ -33,6 +33,6 @@ Earlier versions downloaded both into `data_dir()/deps/`. lum ignores those copi
 ## What We Dropped vs the Go Version
 
 - **aria2c** — replaced by `--concurrent-fragments 8`. YouTube uses DASH fragments; aria2c's per-file split settings were ineffective.
-- **Screen height detection** — replaced by a default 1080p ceiling with optional `--height` override.
+- **Screen height detection** — replaced by a default 1440p ceiling with optional `--height` override. Below the ceiling lum takes the best video and audio of any codec, whatever the size.
 - **`--tmp` flag** — removed. Use `--simulate` or run yt-dlp directly for testing.
 - **`os.Chdir`** — replaced by yt-dlp's `-P` flag to set output path without process-wide side effects.
