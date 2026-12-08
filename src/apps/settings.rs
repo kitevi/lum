@@ -82,7 +82,8 @@ impl Dialect {
     fn split(self, line: &str) -> Option<(&str, &str)> {
         let at = match self {
             Dialect::Inih => line.find(['=', ':']),
-            Dialect::Snes9x => line.find('='),
+            Dialect::Snes9x | Dialect::MpvConf => line.find('='),
+            Dialect::MpvInput => line.find([' ', '\t']),
         }?;
         Some((line[..at].trim(), &line[at + 1..]))
     }
@@ -107,6 +108,46 @@ impl Dialect {
                     .unwrap_or(value)
                     .to_owned()
             }
+            Dialect::MpvConf => {
+                let raw = raw.trim();
+                match raw.chars().next() {
+                    // A quoted value ends at the closing quote; what follows is ignored.
+                    Some(quote @ ('"' | '\'')) => {
+                        let inner = &raw[1..];
+                        inner
+                            .find(quote)
+                            .map_or(inner, |end| &inner[..end])
+                            .to_owned()
+                    }
+                    // Unquoted, a `#` starts a comment.
+                    _ => raw
+                        .split('#')
+                        .next()
+                        .unwrap_or_default()
+                        .trim_end()
+                        .to_owned(),
+                }
+            }
+            Dialect::MpvInput => {
+                let raw = raw.trim();
+                let mut quote = None;
+                let mut word_start = true;
+                let mut end = raw.len();
+                for (at, c) in raw.char_indices() {
+                    match quote {
+                        Some(open) if c == open => quote = None,
+                        Some(_) => {}
+                        None if c == '"' || c == '\'' => quote = Some(c),
+                        None if c == '#' && word_start => {
+                            end = at;
+                            break;
+                        }
+                        None => {}
+                    }
+                    word_start = c.is_whitespace();
+                }
+                raw[..end].trim_end().to_owned()
+            }
         }
     }
 
@@ -124,20 +165,49 @@ impl Dialect {
                 };
                 format!("{key} = {}", value.replace('#', "##"))
             }
+            Dialect::MpvConf => format!("{key}={}", quote_mpv(value)),
+            Dialect::MpvInput => format!("{key} {value}"),
         }
+    }
+
+    /// Whether `[name]` lines open a section; in `mpv.conf` they open a profile.
+    fn has_sections(self) -> bool {
+        !matches!(self, Dialect::MpvInput)
+    }
+
+    fn is_comment(self, line: &str) -> bool {
+        line.starts_with('#')
+            || (line.starts_with(';') && !matches!(self, Dialect::MpvConf | Dialect::MpvInput))
+    }
+}
+
+/// An `mpv.conf` value, quoted when mpv would misread it: a `#` starts a comment, and a
+/// leading quote or `%`, or outer spaces, are not part of the value.
+fn quote_mpv(value: &str) -> String {
+    let plain =
+        value.trim() == value && !value.contains('#') && !value.starts_with(['"', '\'', '%']);
+    if plain {
+        value.to_owned()
+    } else if value.contains('"') {
+        format!("'{value}'")
+    } else {
+        format!("\"{value}\"")
     }
 }
 
 /// The value of `key` in `[section]`. The last one counts, as in mGBA and snes9x.
 fn get(text: &str, dialect: Dialect, section: &str, key: &str) -> Option<String> {
-    let mut current = None;
+    // Entries before the first header are in the section named "".
+    let mut current = Some("");
     let mut value = None;
     for line in text.lines() {
         let line = line.trim();
-        if let Some(name) = section_name(line) {
+        if dialect.has_sections()
+            && let Some(name) = section_name(line)
+        {
             current = Some(name);
         } else if current == Some(section)
-            && !is_comment(line)
+            && !dialect.is_comment(line)
             && let Some((found, raw)) = dialect.split(line)
             && found == key
         {
@@ -154,19 +224,24 @@ fn set(text: &str, dialect: Dialect, section: &str, key: &str, value: &str) -> S
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let entry = dialect.line(key, value);
     let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
-    let mut current: Option<String> = None;
+    let mut current = Some(String::new());
     let mut last_in_section = None;
+    let mut first_header = None;
     let mut found = false;
     for (index, line) in lines.iter_mut().enumerate() {
         let trimmed = line.trim();
-        if let Some(name) = section_name(trimmed) {
+        if dialect.has_sections()
+            && let Some(name) = section_name(trimmed)
+        {
+            first_header.get_or_insert(index);
             if name == section {
                 last_in_section = Some(index);
             }
             current = Some(name.to_owned());
             continue;
         }
-        if current.as_deref() != Some(section) || trimmed.is_empty() || is_comment(trimmed) {
+        if current.as_deref() != Some(section) || trimmed.is_empty() || dialect.is_comment(trimmed)
+        {
             continue;
         }
         last_in_section = Some(index);
@@ -187,6 +262,23 @@ fn set(text: &str, dialect: Dialect, section: &str, key: &str, value: &str) -> S
                 }
                 lines.insert(index + 1, format!("{entry}{newline}"));
             }
+            None if section.is_empty() => {
+                // The options before the first `[profile]` header: ahead of it, or at the end.
+                match first_header {
+                    Some(at) => {
+                        lines.insert(at, format!("{entry}{newline}"));
+                        lines.insert(at + 1, newline.to_owned());
+                    }
+                    None => {
+                        if let Some(last) = lines.last_mut()
+                            && !last.ends_with('\n')
+                        {
+                            last.push_str(newline);
+                        }
+                        lines.push(format!("{entry}{newline}"));
+                    }
+                }
+            }
             None => {
                 if let Some(last) = lines.last_mut() {
                     if !last.ends_with('\n') {
@@ -206,10 +298,6 @@ fn section_name(line: &str) -> Option<&str> {
     line.strip_prefix('[')?.strip_suffix(']').map(str::trim)
 }
 
-fn is_comment(line: &str) -> bool {
-    line.starts_with('#') || line.starts_with(';')
-}
-
 /// The file's text, or nothing if it does not exist yet. A file that is not
 /// UTF-8 is refused rather than rewritten lossily.
 fn read(file: &Path) -> Result<String> {
@@ -222,6 +310,9 @@ fn read(file: &Path) -> Result<String> {
 
 /// Swap the new contents in with one rename, so the app never reads half a file.
 fn replace(file: &Path, contents: &[u8]) -> Result<()> {
+    // A symlinked config file is written through, so the link stays a link.
+    let file = dunce::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let file = file.as_path();
     let dir = file.parent().context("config file has no folder")?;
     fs::create_dir_all(dir)?;
     let mut temp = tempfile::NamedTempFile::new_in(dir)?;
@@ -362,6 +453,137 @@ mod tests {
             fs::read_to_string(&file).unwrap(),
             "[ports.qt]\nupdateAutoCheck=0\n"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn apply_writes_through_a_symlinked_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("dotfiles").join("mpv.conf");
+        fs::create_dir_all(real.parent().unwrap()).unwrap();
+        fs::write(&real, "border=yes\n").unwrap();
+        let link = dir.path().join("mpv.conf");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        static SETTING: Setting = Setting {
+            section: "",
+            key: "border",
+            value: Value::Text("no"),
+        };
+        let status = SettingsStatus {
+            file: link.clone(),
+            dialect: Dialect::MpvConf,
+            drift: vec![Drift {
+                setting: &SETTING,
+                current: Some("yes".into()),
+                wanted: "no".into(),
+            }],
+        };
+
+        apply(&status).unwrap();
+
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(fs::read_to_string(&real).unwrap(), "border=no\n");
+    }
+
+    const MPV_CONF: &str =
+        "# my mpv\nborder=yes # window frame\nvo=gpu-next\n\n[slow]\nborder=no\n";
+
+    #[test]
+    fn mpv_options_before_the_first_profile_are_the_global_section() {
+        assert_eq!(
+            get(MPV_CONF, Dialect::MpvConf, "", "border").as_deref(),
+            Some("yes")
+        );
+        assert_eq!(
+            get(MPV_CONF, Dialect::MpvConf, "slow", "border").as_deref(),
+            Some("no")
+        );
+        assert_eq!(get(MPV_CONF, Dialect::MpvConf, "", "osd-bar"), None);
+
+        let text = set(MPV_CONF, Dialect::MpvConf, "", "border", "no");
+        assert_eq!(
+            text,
+            MPV_CONF.replace("border=yes # window frame\n", "border=no\n")
+        );
+    }
+
+    #[test]
+    fn a_missing_mpv_option_stays_out_of_the_profiles() {
+        let text = set(MPV_CONF, Dialect::MpvConf, "", "osd-bar", "no");
+        assert_eq!(
+            text,
+            MPV_CONF.replace("vo=gpu-next\n", "vo=gpu-next\nosd-bar=no\n")
+        );
+        // With no global options yet it goes ahead of the first profile, or at the end.
+        assert_eq!(
+            set("[slow]\nx=1\n", Dialect::MpvConf, "", "border", "no"),
+            "border=no\n\n[slow]\nx=1\n"
+        );
+        assert_eq!(
+            set("# only a comment", Dialect::MpvConf, "", "border", "no"),
+            "# only a comment\nborder=no\n"
+        );
+        assert_eq!(set("", Dialect::MpvConf, "", "border", "no"), "border=no\n");
+    }
+
+    #[test]
+    fn mpv_values_are_quoted_only_when_mpv_would_misread_them() {
+        for value in [
+            "no",
+            "display-resample",
+            "a#b",
+            " padded ",
+            "%3%abc",
+            "\"q\"",
+            "it's \"x\"",
+        ] {
+            let line = Dialect::MpvConf.line("key", value);
+            let (_, raw) = Dialect::MpvConf.split(&line).unwrap();
+            assert_eq!(Dialect::MpvConf.decode(raw), value, "{line}");
+        }
+        assert_eq!(Dialect::MpvConf.line("hwdec", "vaapi"), "hwdec=vaapi");
+        assert_eq!(Dialect::MpvConf.line("color", "#fff"), "color=\"#fff\"");
+    }
+
+    const INPUT: &str = "# keys\nMBTN_RIGHT script-binding uosc/menu\n> script-binding uosc/next # next file\n[ multiply speed 0.9091\n";
+
+    #[test]
+    fn input_bindings_split_at_the_first_space_and_have_no_sections() {
+        assert_eq!(
+            get(INPUT, Dialect::MpvInput, "", "MBTN_RIGHT").as_deref(),
+            Some("script-binding uosc/menu")
+        );
+        assert_eq!(
+            get(INPUT, Dialect::MpvInput, "", ">").as_deref(),
+            Some("script-binding uosc/next")
+        );
+        assert_eq!(
+            get(INPUT, Dialect::MpvInput, "", "[").as_deref(),
+            Some("multiply speed 0.9091")
+        );
+
+        let text = set(
+            INPUT,
+            Dialect::MpvInput,
+            "",
+            ">",
+            "script-binding uosc/prev",
+        );
+        assert_eq!(
+            text,
+            INPUT.replace(
+                "> script-binding uosc/next # next file\n",
+                "> script-binding uosc/prev\n"
+            )
+        );
+        let text = set(
+            INPUT,
+            Dialect::MpvInput,
+            "",
+            "o",
+            "script-binding uosc/open-file",
+        );
+        assert_eq!(text, format!("{INPUT}o script-binding uosc/open-file\n"));
     }
 
     #[cfg(unix)]

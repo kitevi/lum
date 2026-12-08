@@ -72,8 +72,10 @@ lum reads an owned value the way the app's own parser would, and writes it the w
 
 - **inih** (mGBA): `key=value`, split at the first `=` or `:`.
 - **snes9x** (`conffile.cpp`): `key = value`, split at the first `=` only, so `Dir:SRAM` keeps its colon. `#` starts a trailing comment and `##` is a literal `#`; quotes keep outer spaces; a trailing backslash would continue the line, so lum quotes such values.
+- **mpv.conf** (`lum mpv`): `key=value`, split at the first `=`. An unquoted `#` starts a comment, and quotes keep one in a value. Options before the first `[profile]` are in the section named `""`, and a missing one is added after the last of them.
+- **input.conf** (`lum mpv`): `KEY command`, split at the first space, with no sections. A `#` that starts a word outside quotes begins a comment.
 
-Lines are compared after trimming; `[section]` headers, and `#` or `;` comment lines, are recognized in both. When a key appears more than once, lum sets every copy, and the last one is what both apps read. A missing key goes after the last entry of its section, or into a new section at the end of the file. The file keeps its line endings.
+Lines are compared after trimming. `[section]` headers are recognized in every dialect but `input.conf`'s, `#` starts a comment line in all of them, and `;` does in inih and snes9x. When a key appears more than once, lum sets every copy, and the last one is what the apps read. A missing key goes after the last entry of its section, or into a new section at the end of the file. The file keeps its line endings, and a symlinked config file is written through, so the link stays.
 
 ## Storage
 

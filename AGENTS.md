@@ -17,6 +17,7 @@ Before changing a subsystem, read its local README:
 - `src/env/README.md` for the `lum env` subcommand.
 - `src/fonts/README.md` for the `lum fonts` subcommand.
 - `src/git_id/README.md` for the `lum git-id` subcommand.
+- `src/mpv/README.md` for the `lum mpv` subcommand.
 - `src/net/README.md` for the `lum net` subcommand.
 - `src/radio/README.md` for the `lum radio` subcommand.
 - `src/repos/README.md` for the `lum repos` subcommand.

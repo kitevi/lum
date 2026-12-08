@@ -39,6 +39,26 @@ pub(crate) fn latest_release(owner: &str, repo: &str) -> Result<GitHubRelease> {
         .with_context(|| format!("failed to parse GitHub release for {owner}/{repo}"))
 }
 
+/// The SHA of the newest commit of the repository's default branch.
+pub(crate) fn latest_commit(owner: &str, repo: &str) -> Result<String> {
+    let url = format!("https://api.github.com/repos/{owner}/{repo}/commits/HEAD");
+    let reply = agent()
+        .get(&url)
+        // Just the SHA, not the commit with every file it touched.
+        .header("Accept", "application/vnd.github.sha")
+        .call()
+        .with_context(|| format!("failed to query GitHub API for {owner}/{repo}"))?
+        .body_mut()
+        .read_to_string()
+        .with_context(|| format!("failed to read GitHub commit for {owner}/{repo}"))?;
+    let sha = reply.trim();
+    anyhow::ensure!(
+        sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "GitHub gave {sha:?} as the newest commit of {owner}/{repo}"
+    );
+    Ok(sha.to_owned())
+}
+
 impl GitHubRelease {
     pub(crate) fn asset_url(&self, name: &str) -> Result<&str> {
         self.assets

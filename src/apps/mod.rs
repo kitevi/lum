@@ -2,7 +2,7 @@ pub(crate) mod catalog;
 mod install;
 mod launcher;
 mod package;
-mod settings;
+pub(crate) mod settings;
 mod state;
 
 use std::{
@@ -375,19 +375,23 @@ fn print_note(build: &Build) {
     }
 }
 
-fn describe(status: &SettingsStatus) -> String {
+pub(crate) fn describe(status: &SettingsStatus) -> String {
     match status.drift.len() {
         0 => "in sync".into(),
         drifted => format!("{drifted} to apply"),
     }
 }
 
-fn print_drift(status: &SettingsStatus, indent: &str) {
+/// The drifted settings, one per line; those before a file's first section have no "[section]".
+pub(crate) fn print_drift(status: &SettingsStatus, indent: &str) {
     for drift in &status.drift {
         let setting = drift.setting;
+        let section = match setting.section {
+            "" => String::new(),
+            section => format!("[{section}] "),
+        };
         println!(
-            "{indent}[{}] {}: {} -> {}",
-            setting.section,
+            "{indent}{section}{}: {} -> {}",
             setting.key,
             drift.current.as_deref().unwrap_or("(unset)"),
             drift.wanted
@@ -399,7 +403,7 @@ fn platform() -> String {
     format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
-fn count(n: usize, noun: &str) -> String {
+pub(crate) fn count(n: usize, noun: &str) -> String {
     if n == 1 {
         format!("1 {noun}")
     } else {
@@ -407,7 +411,7 @@ fn count(n: usize, noun: &str) -> String {
     }
 }
 
-fn field(label: &str, value: &str) {
+pub(crate) fn field(label: &str, value: &str) {
     println!("{label:<19}{value}");
 }
 

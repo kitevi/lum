@@ -9,6 +9,7 @@ mod git_id;
 mod github;
 mod gitlab;
 mod logging;
+mod mpv;
 mod net;
 mod paths;
 mod private_file;
@@ -65,6 +66,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Apps { command } => apps::run(command),
         Commands::Yt { command } => yt::run(command),
         Commands::Fonts { command } => fonts::run(command),
+        Commands::Mpv { command } => mpv::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::Net { command } => net::run(command),
         Commands::Display { command } => display::run(command),

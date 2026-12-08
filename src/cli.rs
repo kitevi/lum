@@ -88,6 +88,11 @@ pub enum Commands {
         #[usage(subcommand)]
         command: FontsCommand,
     },
+    /// Set up mpv with uosc and thumbfast, and keep its settings. (Linux and macOS)
+    Mpv {
+        #[usage(subcommand)]
+        command: MpvCommand,
+    },
     /// Show, set or reset the system volume.
     Vol {
         #[usage(subcommand)]
@@ -523,6 +528,39 @@ pub enum FontsCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
+pub enum MpvCommand {
+    /// Install uosc and thumbfast at their newest commits and apply lum's settings.
+    #[usage(effect = "write")]
+    Install {
+        /// Replace files in mpv's folder that lum did not install.
+        #[usage(long)]
+        force: bool,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Update uosc and thumbfast to their newest commits and reapply lum's settings.
+    #[usage(effect = "write")]
+    Update {
+        /// Replace files in mpv's folder that lum did not install.
+        #[usage(long)]
+        force: bool,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Show what lum installed, the newest commits and whether the settings are in sync.
+    #[usage(effect = "read")]
+    Status,
+    /// Remove what lum installed from mpv's folder; settings and other files stay.
+    #[usage(effect = "destructive")]
+    Uninstall,
+    /// Print the path to mpv's config folder.
+    #[usage(effect = "read")]
+    ConfigPath,
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
 pub enum VolCommand {
     /// Set the volume back to lum's default: 17 on macOS, 25 elsewhere.
     #[usage(effect = "write")]
@@ -671,6 +709,30 @@ mod tests {
             cli.command,
             Commands::Apps {
                 command: AppsCommand::List
+            }
+        ));
+    }
+
+    #[test]
+    fn parses_mpv_install_flags() {
+        let cli = parse(&["mpv", "install", "--force", "--dry-run"]);
+        assert!(matches!(
+            cli.command,
+            Commands::Mpv {
+                command: MpvCommand::Install {
+                    force: true,
+                    dry_run: true
+                }
+            }
+        ));
+        let cli = parse(&["mpv", "update"]);
+        assert!(matches!(
+            cli.command,
+            Commands::Mpv {
+                command: MpvCommand::Update {
+                    force: false,
+                    dry_run: false
+                }
             }
         ));
     }

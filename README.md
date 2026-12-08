@@ -307,6 +307,20 @@ On Apple silicon, macOS won't do HiDPI at exactly the monitor's own size, so `on
 
 See `src/display/README.md`.
 
+### mpv
+
+Linux and macOS. `lum mpv` sets up mpv's config folder with uosc and thumbfast, taken from their repositories at the newest commit, and keeps a few settings in `mpv.conf`, `input.conf` and uosc's options. It does not install mpv itself.
+
+```sh
+lum mpv install            # safe to repeat; `--dry-run` shows what it would do
+lum mpv update             # newest commits
+lum mpv status             # installed and newest commits, settings
+lum mpv uninstall          # removes what lum installed; settings and your own scripts stay
+lum mpv config-path
+```
+
+lum changes only the lines it lists and the files it installed. Scripts you add to `scripts/` yourself stay. If you already have uosc or thumbfast in the folder, `lum mpv install` takes them over when they are the same as upstream, and asks for `--force` when they differ. See `src/mpv/README.md`.
+
 ## Build from source
 
 You need Rust installed.

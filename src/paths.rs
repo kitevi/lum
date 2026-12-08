@@ -64,6 +64,19 @@ pub(crate) fn apps_state_file() -> Result<PathBuf> {
     config_file("apps-state.json")
 }
 
+pub(crate) fn mpv_state_file() -> Result<PathBuf> {
+    config_file("mpv-state.json")
+}
+
+/// mpv's config folder, where mpv itself looks: $MPV_HOME, else `mpv` in $XDG_CONFIG_HOME or
+/// ~/.config, which on macOS is not the Library folder.
+pub(crate) fn mpv_config_dir() -> Result<PathBuf> {
+    match std::env::var_os("MPV_HOME").filter(|dir| !dir.is_empty()) {
+        Some(dir) => Ok(PathBuf::from(dir)),
+        None => Ok(xdg_config_home()?.join("mpv")),
+    }
+}
+
 /// Install root for "lum apps": $LUM_APPS_DIR, else the per-user apps folder
 /// of this OS (created on demand by installs).
 pub(crate) fn apps_dir() -> Result<PathBuf> {

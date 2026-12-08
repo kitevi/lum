@@ -75,6 +75,13 @@ pub(crate) enum Dialect {
     /// such as `Dir:SRAM` keep their colon. A `#` starts a comment and `##` is a
     /// literal `#`; quotes keep a value's outer spaces.
     Snes9x,
+    /// mpv's `mpv.conf` and script option files: `key=value`, split at the first `=`. An
+    /// unquoted `#` starts a comment, and quotes (`"` or `'`) keep a `#` in a value.
+    /// Options before the first `[profile]` header are in the section named `""`.
+    MpvConf,
+    /// mpv's `input.conf`: `KEY command`, split at the first space. A `#` that starts a
+    /// word outside quotes begins a comment. There are no sections, so the section is `""`.
+    MpvInput,
 }
 
 pub(crate) struct Setting {
