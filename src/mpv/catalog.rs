@@ -128,10 +128,11 @@ static MPV_CONF: SettingsSpec = SettingsSpec {
         setting("image-display-duration", "inf"),
         // Opening a file lists the others of its kind in its folder: images or videos.
         setting("autocreate-playlist", "same"),
-        // Each file starts unzoomed, centered, upright and unflipped.
+        // Each file starts centered, upright and unflipped. The zoom is left out, so an
+        // image opens as large as the one before it.
         setting(
             "reset-on-next-file",
-            "video-zoom,panscan,video-align-x,video-align-y,video-rotate,vf",
+            "panscan,video-align-x,video-align-y,video-rotate,vf",
         ),
         // Image mode: images show at their own size, or fit the window when bigger, with a
         // status line and without uosc's playback controls; the screen may sleep.
@@ -162,6 +163,9 @@ static MPV_CONF: SettingsSpec = SettingsSpec {
             "input-commands",
             "no-osd set user-data/lum/image 0; disable-section image",
         ),
+        // The zoom an image keeps for the images after it goes when image mode does: a
+        // video has no key to undo it with.
+        profile("non-image", "video-zoom", "0"),
         // An animation loops instead of moving on.
         profile("image-animation", "profile-cond", ANIMATION),
         profile("image-animation", "profile-restore", "copy"),

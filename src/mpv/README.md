@@ -46,10 +46,10 @@ Scripts follow the newest commit of the repository's default branch, not its rel
 mpv shows videos, songs and images from one config folder (ADR-0040). Four profiles in `mpv.conf` switch it into image mode when a file shows as an image, a still that is not a song's cover art or an animated GIF, WebP or PNG, and back out for a video or a song:
 
 - `[image]` shows an image at its own size, fitted to the window when it is bigger (`video-unscaled=downscale-big`), recentered when it gets smaller than the window, in a window that keeps its size, with the next file read ahead. The status line is on, and uosc's timeline and playback controls are off. The screen may sleep.
-- `[image-bindings]` and `[non-image]` turn the `image` section of `input.conf` on and off through `input-commands`. The section is turned on with `allow-vo-dragging`, without which mpv starts no window drag over it. `user-data/lum/image` remembers which mode mpv is in through the moment between two files, when there is no track for a profile to look at.
+- `[image-bindings]` and `[non-image]` turn the `image` section of `input.conf` on and off through `input-commands`. The section is turned on with `allow-vo-dragging`, without which mpv starts no window drag over it. `user-data/lum/image` remembers which mode mpv is in through the moment between two files, when there is no track for a profile to look at. `[non-image]` also takes the zoom off.
 - `[image-animation]` loops an animation instead of moving on.
 
-Opening a file puts the others of its kind in its folder in the playlist (`autocreate-playlist=same`, mpv's own, in place of the `autoload.lua` script), and the folders in it after them, which open when the playlist reaches them; a `.cbz` or `.zip` opens as its pages. An image stays until the next is asked for (`image-display-duration=inf`), and each file starts unzoomed, centered, upright and unflipped (`reset-on-next-file`). These three are global, so videos get them too: opening a video lists the folder's videos.
+Opening a file puts the others of its kind in its folder in the playlist (`autocreate-playlist=same`, mpv's own, in place of the `autoload.lua` script), and the folders in it after them, which open when the playlist reaches them; a `.cbz` or `.zip` opens as its pages. An image stays until the next is asked for (`image-display-duration=inf`), and each file starts centered, upright and unflipped (`reset-on-next-file`). The zoom is not in that list: it stays as it was set, so an image opens as large as the one before it, for as long as mpv runs, and a video or a song after an image starts unzoomed. These three are global, so videos get them too: opening a video lists the folder's videos.
 
 ### Keys
 
@@ -67,8 +67,8 @@ The `image` section of `input.conf` has nsxiv's image mode keys. It is on only i
 | `h` `j` `k` `l`, arrows | pan a fifth of the window, through mpv's `positioning` script |
 | `Ctrl` with `h` `j` `k` `l` or the arrows, `PgUp` `PgDn` | pan a whole window |
 | `H` `J` `K` `L` / `z` | to an edge / back to the middle |
-| `+` `-` | zoom in / out |
-| `=` / `w` / `W` / `F` | own size / own size unless bigger than the window / fit the window / fill it |
+| `+` `-` | zoom in / out, kept for the images after it |
+| `=` / `w` / `W` / `F` | own size / own size unless bigger than the window / fit the window / fill it, each taking the zoom off |
 | `<` `>` `?` | rotate left, right, half a turn |
 | `\|` `_` | flip horizontally, vertically |
 | `{` `}` / `Ctrl+g` | gamma / reset it |

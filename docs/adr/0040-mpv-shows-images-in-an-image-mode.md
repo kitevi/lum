@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Builds on ADR-0039, which installs mpv's scripts, and on ADR-0026 and ADR-0027, which own settings line by line.
+Accepted. Builds on ADR-0039, which installs mpv's scripts, and on ADR-0026 and ADR-0027, which own settings line by line. Its `reset-on-next-file` consequence is amended by ADR-0042.
 
 ## Context
 
@@ -21,7 +21,7 @@ The aim is to view images and read manga in mpv the way nsxiv works: its keys, a
 
 ## Consequences
 
-- Three global settings change videos too: `autocreate-playlist=same` lists the folder's videos when one is opened, `reset-on-next-file` starts each file unzoomed, centered, upright and unflipped, and `image-display-duration=inf` keeps a single image until the next is asked for.
+- Three global settings change videos too: `autocreate-playlist=same` lists the folder's videos when one is opened, `reset-on-next-file` starts each file centered, upright and unflipped (the zoom is kept, ADR-0042), and `image-display-duration=inf` keeps a single image until the next is asked for.
 - The settings editor's `input.conf` dialect learns input sections: `h {image}` is a key of its own, apart from `h`.
 - A file of a repository can be installed under several names.
 - Image mode needs mpv 0.40 or newer, for `positioning` and `video-recenter`.

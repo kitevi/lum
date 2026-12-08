@@ -163,7 +163,7 @@ fn install_sets_up_scripts_fonts_and_settings() {
         .stdout(contains("Installed thumbfast"))
         .stdout(contains("Installed gallery-view"))
         .stdout(contains("Installed image-viewer"))
-        .stdout(contains("Set 23 settings"))
+        .stdout(contains("Set 24 settings"))
         .stdout(contains("Set 86 settings"))
         .stdout(contains("Set 1 setting in"))
         .stdout(contains("Set 5 settings"));
@@ -198,6 +198,7 @@ fn install_sets_up_scripts_fonts_and_settings() {
         "\n\n[image-bindings]\nprofile-cond=",
         "\ninput-commands=no-osd set user-data/lum/image 1; enable-section image allow-hide-cursor+allow-vo-dragging\n",
         "\n\n[non-image]\nprofile-cond=get('user-data/lum/image') == '1' and ",
+        "\ninput-commands=no-osd set user-data/lum/image 0; disable-section image\nvideo-zoom=0\n",
         "\n\n[image-animation]\nprofile-cond=",
     ] {
         assert!(conf.contains(line), "{line} in {conf}");
@@ -236,7 +237,7 @@ fn install_sets_up_scripts_fonts_and_settings() {
 /// The options lum keeps before the first profile of `mpv.conf`, after the user's own.
 fn global_options() -> String {
     format!(
-        "osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=video-zoom,panscan,video-align-x,video-align-y,video-rotate,vf\n"
+        "osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=panscan,video-align-x,video-align-y,video-rotate,vf\n"
     )
 }
 
@@ -421,7 +422,7 @@ fn a_dry_run_changes_nothing() {
         .success()
         .stdout(contains("uosc: would install"))
         .stdout(contains("thumbfast: would install"))
-        .stdout(contains("mpv.conf: would set 23 settings"))
+        .stdout(contains("mpv.conf: would set 24 settings"))
         .stdout(contains("border: (unset) -> no"));
     assert!(!mpv_dir(&home).exists(), "no folder, no file");
     assert!(!home.path().join("config/lum/mpv-state.json").exists());
@@ -495,7 +496,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
         "{report}"
     );
     assert!(
-        report.contains("mpv.conf:          23 to apply"),
+        report.contains("mpv.conf:          24 to apply"),
         "{report}"
     );
     assert!(report.contains("  border: (unset) -> no"), "{report}");
@@ -531,7 +532,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
         "{report}"
     );
     assert!(
-        report.contains("mpv.conf:          23 to apply"),
+        report.contains("mpv.conf:          24 to apply"),
         "{report}"
     );
     assert!(report.contains("  border: yes -> no"), "{report}");
