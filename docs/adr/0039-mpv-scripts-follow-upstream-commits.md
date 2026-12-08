@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Builds on ADR-0026 and ADR-0027, which own settings line by line, and on ADR-0034, which shapes the commands.
+Accepted. Builds on ADR-0026 and ADR-0027, which own settings line by line, and on ADR-0034, which shapes the commands. ADR-0041 dropped the helper, so lum takes nothing from a release.
 
 ## Context
 

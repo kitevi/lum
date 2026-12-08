@@ -13,10 +13,10 @@ lum mpv config-path
 ```
 
 - `install` installs each script that is not installed, then puts lum's settings in place. Run again, it changes nothing, and needs no network when nothing is missing. Files that went missing come back.
-- `update` moves each installed script to the newest commit of its repository, and its helper to the newest release, then puts the settings back. It fails when lum has installed nothing yet, and says which scripts are not installed or not lum's.
+- `update` moves each installed script to the newest commit of its repository, then puts the settings back. It fails when lum has installed nothing yet, and says which scripts are not installed or not lum's.
 - `--dry-run` fetches what a run would, checks what stands in the way and prints what would change, but writes nothing in the config folder. It fails for the reasons the run would.
 - `--force` replaces files that lum did not install and that differ from upstream. Without it they fail the command.
-- `status` prints the config folder, each script's state, installed and newest commit, its helper, and the owned settings that drifted. It exits 0 whatever it finds; the newest commit reads `unknown (…)` when GitHub cannot be reached.
+- `status` prints the config folder, each script's state, installed and newest commit, and the owned settings that drifted. It exits 0 whatever it finds; the newest commit reads `unknown (…)` when GitHub cannot be reached.
 - `uninstall` removes the files lum installed, and the folders that leaves empty. Settings and every other file stay.
 - `config-path` prints the config folder.
 
@@ -37,11 +37,9 @@ lum mpv config-path
 
 A file can be mapped more than once, to several paths.
 
+uosc comes without its helper, ziggy, which upstream builds for releases only (ADR-0041): searching subtitles from uosc's menu needs it, and uosc's clipboard falls back to it where mpv has no clipboard of its own.
+
 Scripts follow the newest commit of the repository's default branch, not its releases (ADR-0039). lum resolves that commit through the GitHub API (`/commits/HEAD`), downloads GitHub's archive of exactly that commit, and unpacks only the files the script maps. Links and paths that are not plain names are ignored, and an archive that lacks something the script maps fails with its name, which is how a file moved upstream shows up. Nothing is written to the config folder before everything was fetched: the files are staged in a hidden folder inside it, then renamed into place one by one.
-
-### Helper
-
-uosc calls a command line helper, ziggy, for subtitle search, downloads and the clipboard. uosc runs without it. Upstream builds it for releases only, so lum takes it from the newest release's `uosc.zip`, on its own schedule: the commit and the helper's release are tracked apart. The Linux helper is for x86-64 only, and lum installs none on other CPUs. The macOS helper is for Intel and runs on Apple silicon under Rosetta.
 
 ## Image Mode
 
@@ -51,7 +49,7 @@ mpv shows videos, songs and images from one config folder (ADR-0040). Four profi
 - `[image-bindings]` and `[non-image]` turn the `image` section of `input.conf` on and off through `input-commands`. The section is turned on with `allow-vo-dragging`, without which mpv starts no window drag over it. `user-data/lum/image` remembers which mode mpv is in through the moment between two files, when there is no track for a profile to look at.
 - `[image-animation]` loops an animation instead of moving on.
 
-Opening a file puts the others of its kind in its folder in the playlist (`autocreate-playlist=same`, mpv's own, in place of the `autoload.lua` script), and the folders in it after them, which open when the playlist reaches them; a `.cbz` or `.zip` opens as its pages. An image stays until the next is asked for (`image-display-duration=inf`), and each file starts unzoomed, centered, upright and unflipped (`reset-on-next-file`). These three are global, so videos get them too: opening a video lists the folder's videos, as uosc's autoload already went through them.
+Opening a file puts the others of its kind in its folder in the playlist (`autocreate-playlist=same`, mpv's own, in place of the `autoload.lua` script), and the folders in it after them, which open when the playlist reaches them; a `.cbz` or `.zip` opens as its pages. An image stays until the next is asked for (`image-display-duration=inf`), and each file starts unzoomed, centered, upright and unflipped (`reset-on-next-file`). These three are global, so videos get them too: opening a video lists the folder's videos.
 
 ### Keys
 
@@ -94,7 +92,7 @@ ffmpeg makes the thumbnails, four at a time, into `~/.cache/thumbnails/mpv-galle
 
 ## What lum Owns
 
-`mpv-state.json` in lum's config folder lists, per script, the commit and every file lum put in the config folder, and the helper's release and file. An update replaces exactly those files, deletes the ones upstream dropped (and folders that leaves empty), and touches nothing else. A file lum did not install blocks the install unless it is byte for byte what lum would write, so lum takes over an existing setup without `--force` only when the files are the same. An edit to a file lum installed is lost on the next update that changes it.
+`mpv-state.json` in lum's config folder lists, per script, the commit and every file lum put in the config folder. An update replaces exactly those files, deletes the ones upstream dropped (and folders that leaves empty), and touches nothing else. A file lum did not install blocks the install unless it is byte for byte what lum would write, so lum takes over an existing setup without `--force` only when the files are the same. An edit to a file lum installed is lost on the next update that changes it.
 
 lum keeps one config folder, the one it installed into last. In another (a different `$MPV_HOME`) it has installed nothing, so `update` and `uninstall` fail there instead of deleting by path, and an `install` there replaces the record.
 
@@ -108,7 +106,6 @@ lum owns these keys and leaves every other line alone (ADR-0026, ADR-0027). The 
 | --- | --- |
 | `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth; `image-display-duration=inf`, `autocreate-playlist=same` and `reset-on-next-file`, and the profiles of image mode |
 | `input.conf` | uosc's bindings: `MBTN_RIGHT` and `menu` open its menu, `>` and `<` go to the next and previous file, `o` opens a file, `p` the playlist, `s` and `a` the subtitle and audio menus, `tab` the progress bar; and the `image` section |
-| `script-opts/uosc.conf` | `autoload=yes`: open the next file of the folder when one ends |
 | `script-opts/playlist_view.conf` | the gallery's keys: `FLAG=m` and `REMOVE=D`, as in nsxiv, and `RANDOM=`, so `r` picks no random image; `mouse_support=no`; `thumbnail_size`, square |
 | `script-opts/status_line.conf` | `enabled=no`: image mode turns the status line on |
 
@@ -121,4 +118,4 @@ The settings editor of `lum apps` (`src/apps/settings.rs`) reads these files thr
 
 ## Tests
 
-Integration tests in `tests/mpv_cli.rs` run without network access. `LUM_MPV_TEST_ARCHIVE_<NAME>` points at a `.tar.gz` in place of a script's repository, with its checksum standing in for the commit, so a changed file is a new commit; `LUM_MPV_TEST_HELPER_<NAME>` points at a zip in place of the release asset, and its checksum is the version. `MPV_HOME` and the XDG variables keep everything in a temporary folder. The tests set the sources to files that do not exist, so a command that fetches when it should not fails. Unpacking, the archive path rules and both settings dialects have unit tests. Image mode itself, the profiles switching and the keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` and `XDG_CONFIG_HOME` pointing into it, `lum mpv install` leaves the real setup and lum's record of it alone.
+Integration tests in `tests/mpv_cli.rs` run without network access. `LUM_MPV_TEST_ARCHIVE_<NAME>` points at a `.tar.gz` in place of a script's repository, with its checksum standing in for the commit, so a changed file is a new commit. `MPV_HOME` and the XDG variables keep everything in a temporary folder. The tests set the sources to files that do not exist, so a command that fetches when it should not fails. Unpacking, the archive path rules and both settings dialects have unit tests. Image mode itself, the profiles switching and the keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` and `XDG_CONFIG_HOME` pointing into it, `lum mpv install` leaves the real setup and lum's record of it alone.

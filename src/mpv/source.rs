@@ -1,4 +1,4 @@
-//! Fetching what lum installs: a repository at one commit, and the helper of a release.
+//! Fetching what lum installs: a repository at one commit.
 
 use std::{
     fs,
@@ -9,48 +9,16 @@ use std::{
 use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 
-use super::catalog::{Helper, HelperBuild, Script};
+use super::catalog::Script;
 
 /// The newest commit of the script's repository.
 pub(crate) fn latest_commit(script: &Script) -> Result<String> {
-    if let Some(archive) = test_file(script, "ARCHIVE") {
+    if let Some(archive) = test_file(script) {
         // A fixture stands in for the repository, and its checksum for the commit, so a
         // changed fixture is a new commit.
         return Ok(crate::github::sha256_file(&archive)?[..40].to_owned());
     }
     crate::github::latest_commit(script.owner, script.repo)
-}
-
-/// The newest release of the script's repository, for its helper.
-pub(crate) struct HelperRelease {
-    pub version: String,
-    url: String,
-}
-
-pub(crate) fn latest_helper(script: &Script, helper: &Helper) -> Result<HelperRelease> {
-    if let Some(zip) = test_file(script, "HELPER") {
-        let version = format!("test-{}", &crate::github::sha256_file(&zip)?[..7]);
-        return Ok(HelperRelease {
-            version,
-            url: zip.display().to_string(),
-        });
-    }
-    let release = crate::github::latest_release(script.owner, script.repo)?;
-    let tag = release
-        .tag_name
-        .as_deref()
-        .map(str::trim)
-        .unwrap_or_default();
-    if tag.is_empty() {
-        bail!(
-            "release metadata for {} is missing a version tag",
-            script.name
-        );
-    }
-    Ok(HelperRelease {
-        version: tag.trim_start_matches('v').to_owned(),
-        url: release.asset_url(helper.asset)?.to_owned(),
-    })
 }
 
 /// Put what the script takes of its repository at `commit` under `tree`, laid out like
@@ -61,7 +29,7 @@ pub(crate) fn fetch_repository(
     work: &Path,
     tree: &Path,
 ) -> Result<Vec<String>> {
-    let url = match test_file(script, "ARCHIVE") {
+    let url = match test_file(script) {
         Some(path) => path.display().to_string(),
         None => format!(
             "https://github.com/{}/{}/archive/{commit}.tar.gz",
@@ -73,28 +41,8 @@ pub(crate) fn fetch_repository(
     unpack(script, &archive, tree)
 }
 
-/// Put the helper program of `release` under `tree`, executable. Returns its path in the
-/// config folder.
-pub(crate) fn fetch_helper(
-    helper: &Helper,
-    build: &HelperBuild,
-    release: &HelperRelease,
-    work: &Path,
-    tree: &Path,
-) -> Result<String> {
-    let zip = work.join("helper.zip");
-    crate::github::download_asset(&release.url, &zip)?;
-    let mut archive = zip::ZipArchive::new(fs::File::open(&zip)?)
-        .with_context(|| format!("{} is not a zip", helper.asset))?;
-    let mut member = archive
-        .by_name(build.file)
-        .with_context(|| format!("{} has no {}", helper.asset, build.file))?;
-    write_file(&tree.join(build.file), &mut member, true)?;
-    Ok(build.file.to_owned())
-}
-
-fn test_file(script: &Script, kind: &str) -> Option<PathBuf> {
-    std::env::var_os(script.test_env(kind)).map(PathBuf::from)
+fn test_file(script: &Script) -> Option<PathBuf> {
+    std::env::var_os(script.test_env()).map(PathBuf::from)
 }
 
 fn unpack(script: &Script, archive: &Path, tree: &Path) -> Result<Vec<String>> {
@@ -266,7 +214,6 @@ mod tests {
         owner: "o",
         repo: "r",
         files: FILES,
-        helper: None,
     };
 
     #[test]

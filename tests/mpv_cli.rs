@@ -1,6 +1,6 @@
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
-use std::{fs, io::Write as _, path::PathBuf};
+use std::{fs, path::PathBuf};
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -11,15 +11,6 @@ const HWDEC: &str = if cfg!(target_os = "macos") {
     "videotoolbox"
 } else {
     "vaapi"
-};
-
-/// lum builds no helper for a Linux CPU other than x86-64.
-const HAS_HELPER: bool = cfg!(any(target_os = "macos", target_arch = "x86_64"));
-
-const HELPER: &str = if cfg!(target_os = "macos") {
-    "scripts/uosc/bin/ziggy-darwin"
-} else {
-    "scripts/uosc/bin/ziggy-linux"
 };
 
 const UOSC_1: &[(&str, &str)] = &[
@@ -79,8 +70,7 @@ fn lum(home: &TempDir) -> Command {
         .env(
             "LUM_MPV_TEST_ARCHIVE_THUMBFAST",
             upstream_file(home, "missing"),
-        )
-        .env("LUM_MPV_TEST_HELPER_UOSC", upstream_file(home, "missing"));
+        );
     for (name, _) in OTHER_SCRIPTS {
         cmd.env(
             format!("LUM_MPV_TEST_ARCHIVE_{name}"),
@@ -100,8 +90,7 @@ fn lum_upstream(home: &TempDir) -> Command {
     .env(
         "LUM_MPV_TEST_ARCHIVE_THUMBFAST",
         upstream_file(home, "thumbfast.tar.gz"),
-    )
-    .env("LUM_MPV_TEST_HELPER_UOSC", upstream_file(home, "uosc.zip"));
+    );
     for (name, _) in OTHER_SCRIPTS {
         cmd.env(
             format!("LUM_MPV_TEST_ARCHIVE_{name}"),
@@ -126,26 +115,11 @@ fn tar_gz(files: &[(&str, &str)]) -> Vec<u8> {
     builder.into_inner().unwrap().finish().unwrap()
 }
 
-/// The release zip of uosc, which holds the helper for both OSes.
-fn helper_zip(text: &str) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for name in [
-        "scripts/uosc/bin/ziggy-linux",
-        "scripts/uosc/bin/ziggy-darwin",
-    ] {
-        zip.start_file(name, zip::write::SimpleFileOptions::default())
-            .unwrap();
-        zip.write_all(text.as_bytes()).unwrap();
-    }
-    zip.finish().unwrap().into_inner()
-}
-
-fn publish(home: &TempDir, uosc: &[(&str, &str)], thumbfast: &[(&str, &str)], helper: &str) {
+fn publish(home: &TempDir, uosc: &[(&str, &str)], thumbfast: &[(&str, &str)]) {
     let dir = home.path().join("upstream");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("uosc.tar.gz"), tar_gz(uosc)).unwrap();
     fs::write(dir.join("thumbfast.tar.gz"), tar_gz(thumbfast)).unwrap();
-    fs::write(dir.join("uosc.zip"), helper_zip(helper)).unwrap();
     for (name, files) in OTHER_SCRIPTS {
         fs::write(dir.join(format!("{name}.tar.gz")), tar_gz(files)).unwrap();
     }
@@ -154,7 +128,7 @@ fn publish(home: &TempDir, uosc: &[(&str, &str)], thumbfast: &[(&str, &str)], he
 /// A home with upstream at its first commits, and lum installed from it.
 fn installed() -> TempDir {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
     lum_upstream(&home)
         .args(["mpv", "install"])
         .assert()
@@ -177,9 +151,9 @@ fn stdout(mut cmd: Command, args: &[&str]) -> String {
 }
 
 #[test]
-fn install_sets_up_scripts_fonts_helper_and_settings() {
+fn install_sets_up_scripts_fonts_and_settings() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
 
     lum_upstream(&home)
         .args(["mpv", "install"])
@@ -210,16 +184,6 @@ fn install_sets_up_scripts_fonts_helper_and_settings() {
     assert!(!exists(&home, "README.md"), "only what a script takes");
     assert!(!exists(&home, "scripts/contact-sheet.lua"));
     assert!(!exists(&home, "scripts/minimap.lua"));
-    assert_eq!(exists(&home, HELPER), HAS_HELPER);
-    #[cfg(unix)]
-    if HAS_HELPER {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mode = fs::metadata(mpv_dir(&home).join(HELPER))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_ne!(mode & 0o111, 0, "the helper must be executable");
-    }
 
     let conf = read(&home, "mpv.conf");
     assert!(
@@ -254,7 +218,10 @@ fn install_sets_up_scripts_fonts_helper_and_settings() {
         input.ends_with("\nCtrl+p {image} frame-back-step\n"),
         "{input}"
     );
-    assert_eq!(read(&home, "script-opts/uosc.conf"), "autoload=yes\n");
+    assert!(
+        !exists(&home, "script-opts/uosc.conf"),
+        "uosc keeps its defaults"
+    );
     assert_eq!(
         read(&home, "script-opts/playlist_view.conf"),
         "FLAG=m\nREMOVE=D\nRANDOM=\nmouse_support=no\nthumbnail_size=(ww * wh <= 1366 * 768) and {128, 128} or (ww * wh <= 1920 * 1200) and {192, 192} or {256, 256}\n"
@@ -311,7 +278,7 @@ fn installing_again_changes_nothing_and_needs_no_network() {
 #[test]
 fn settings_change_only_the_lines_lum_owns() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
     fs::create_dir_all(mpv_dir(&home)).unwrap();
     fs::write(
         mpv_dir(&home).join("mpv.conf"),
@@ -353,7 +320,7 @@ fn settings_change_only_the_lines_lum_owns() {
 #[test]
 fn files_lum_did_not_install_are_replaced_only_with_force() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
     fs::create_dir_all(mpv_dir(&home).join("scripts/uosc")).unwrap();
     fs::write(mpv_dir(&home).join("scripts/uosc/main.lua"), "my own edit").unwrap();
 
@@ -387,7 +354,7 @@ fn files_lum_did_not_install_are_replaced_only_with_force() {
 #[test]
 fn files_already_the_same_as_upstream_are_taken_over_without_force() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
     fs::create_dir_all(mpv_dir(&home).join("scripts")).unwrap();
     fs::write(mpv_dir(&home).join("scripts/thumbfast.lua"), "-- thumbfast").unwrap();
 
@@ -408,7 +375,7 @@ fn update_replaces_changed_files_and_removes_the_ones_upstream_dropped() {
     let home = installed();
     fs::write(mpv_dir(&home).join("scripts/uosc/mine.lua"), "-- mine").unwrap();
     fs::write(mpv_dir(&home).join("scripts/other.lua"), "-- other").unwrap();
-    publish(&home, UOSC_2, THUMBFAST, "helper 1");
+    publish(&home, UOSC_2, THUMBFAST);
 
     lum_upstream(&home)
         .args(["mpv", "update"])
@@ -423,7 +390,6 @@ fn update_replaces_changed_files_and_removes_the_ones_upstream_dropped() {
     assert!(!exists(&home, "scripts/uosc/lib/old.lua"));
     assert_eq!(read(&home, "scripts/uosc/mine.lua"), "-- mine");
     assert_eq!(read(&home, "scripts/other.lua"), "-- other");
-    assert_eq!(exists(&home, HELPER), HAS_HELPER, "the helper stays");
 
     lum_upstream(&home)
         .args(["mpv", "update"])
@@ -431,23 +397,6 @@ fn update_replaces_changed_files_and_removes_the_ones_upstream_dropped() {
         .success()
         .stdout(contains("uosc: up to date"))
         .stdout(contains("thumbfast: up to date"));
-}
-
-#[test]
-fn update_takes_a_new_helper_release() {
-    if !HAS_HELPER {
-        return;
-    }
-    let home = installed();
-    publish(&home, UOSC_1, THUMBFAST, "helper 2");
-
-    lum_upstream(&home)
-        .args(["mpv", "update"])
-        .assert()
-        .success()
-        .stdout(contains("Updated uosc helper"))
-        .stdout(contains("uosc: up to date").not());
-    assert_eq!(read(&home, HELPER), "helper 2");
 }
 
 #[test]
@@ -464,7 +413,7 @@ fn update_needs_something_installed_by_lum() {
 #[test]
 fn a_dry_run_changes_nothing() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
 
     lum_upstream(&home)
         .args(["mpv", "install", "--dry-run"])
@@ -481,7 +430,7 @@ fn a_dry_run_changes_nothing() {
         .args(["mpv", "install"])
         .assert()
         .success();
-    publish(&home, UOSC_2, THUMBFAST, "helper 1");
+    publish(&home, UOSC_2, THUMBFAST);
     lum_upstream(&home)
         .args(["mpv", "update", "--dry-run"])
         .assert()
@@ -503,7 +452,7 @@ fn a_dry_run_changes_nothing() {
 #[test]
 fn a_dry_run_that_would_fail_says_so() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
     fs::create_dir_all(mpv_dir(&home).join("scripts/uosc")).unwrap();
     fs::write(mpv_dir(&home).join("scripts/uosc/main.lua"), "mine").unwrap();
 
@@ -538,7 +487,7 @@ fn files_that_went_missing_come_back_with_install() {
 #[test]
 fn status_tells_what_is_installed_current_and_drifted() {
     let home = TempDir::new().unwrap();
-    publish(&home, UOSC_1, THUMBFAST, "helper 1");
+    publish(&home, UOSC_1, THUMBFAST);
     let report = stdout(lum_upstream(&home), &["mpv", "status"]);
     assert!(report.contains(&format!("Config folder:     {}", mpv_dir(&home).display())));
     assert!(
@@ -569,7 +518,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
     assert!(report.contains("mpv.conf:          in sync"), "{report}");
     assert!(!report.contains("Run "), "{report}");
 
-    publish(&home, UOSC_2, THUMBFAST, "helper 1");
+    publish(&home, UOSC_2, THUMBFAST);
     fs::write(mpv_dir(&home).join("mpv.conf"), "border=yes\n").unwrap();
     let report = stdout(lum_upstream(&home), &["mpv", "status"]);
     assert!(
@@ -672,7 +621,7 @@ fn an_archive_missing_what_a_script_takes_installs_nothing() {
         .filter(|(path, _)| *path != "src/fonts/uosc_icons.otf")
         .copied()
         .collect();
-    publish(&home, &moved, THUMBFAST, "helper 1");
+    publish(&home, &moved, THUMBFAST);
 
     lum_upstream(&home)
         .args(["mpv", "install"])

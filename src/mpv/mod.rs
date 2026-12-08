@@ -14,7 +14,7 @@ use crate::{
     cli::MpvCommand,
 };
 use catalog::{SCRIPTS, SETTINGS, Script};
-use state::{HelperState, MpvState, ScriptState};
+use state::{MpvState, ScriptState};
 
 pub fn run(command: MpvCommand) -> Result<()> {
     match command {
@@ -53,7 +53,7 @@ impl Presence {
 
 fn presence(script: &Script, dir: &Path, state: &MpvState) -> Presence {
     match state.scripts.get(script.name) {
-        Some(entry) if entry.all_files().all(|file| dir.join(file).exists()) => Presence::Installed,
+        Some(entry) if present(dir, &entry.files) => Presence::Installed,
         Some(_) => Presence::Missing,
         None if script.destinations().any(|to| dir.join(to).exists()) => Presence::Unmanaged,
         None => Presence::NotInstalled,
@@ -139,12 +139,6 @@ fn status_cmd() -> Result<()> {
             &format!("{}:", script.name),
             &describe_commit(presence, entry, &newest),
         );
-        if let Some((helper, _)) = script.helper_build() {
-            let have = entry.and_then(|entry| entry.helper.as_ref());
-            let newest =
-                source::latest_helper(script, helper).map_err(|error| format!("{error:#}"));
-            field("  Helper:", &describe_helper(have, &newest));
-        }
     }
     for spec in SETTINGS {
         let status = settings::status(spec, &dir)?;
@@ -167,7 +161,7 @@ fn uninstall_cmd() -> Result<()> {
         bail!("lum has not installed anything in {}", dir.display());
     }
     for (name, entry) in std::mem::take(&mut state.scripts) {
-        remove(&dir, entry.all_files())?;
+        remove(&dir, entry.files.iter().map(String::as_str))?;
         println!("\u{2713} Removed {name}");
     }
     state::save(&dir, &mut state)?;
@@ -175,8 +169,8 @@ fn uninstall_cmd() -> Result<()> {
     Ok(())
 }
 
-/// Install the newest commit of a script, and the newest release of its helper, in place of
-/// what lum installed before. What is current stays as it is.
+/// Install the newest commit of a script in place of what lum installed before. What is
+/// current stays as it is.
 fn bring_to_newest(
     script: &Script,
     dir: &Path,
@@ -187,20 +181,10 @@ fn bring_to_newest(
     let name = script.name;
     let old = state.scripts.get(name).cloned();
     let commit = source::latest_commit(script)?;
-    let helper = match script.helper_build() {
-        Some((helper, build)) => Some((helper, build, source::latest_helper(script, helper)?)),
-        None => None,
-    };
-    let repository_kept = old
+    if old
         .as_ref()
-        .filter(|old| old.commit == commit && present(dir, &old.files));
-    let helper_kept = helper.as_ref().and_then(|(_, _, release)| {
-        old.as_ref()?
-            .helper
-            .as_ref()
-            .filter(|have| have.version == release.version && present(dir, &have.files))
-    });
-    if repository_kept.is_some() && (helper.is_none() || helper_kept.is_some()) {
+        .is_some_and(|old| old.commit == commit && present(dir, &old.files))
+    {
         println!("\u{2022} {name}: up to date ({})", short(&commit));
         return Ok(());
     }
@@ -216,37 +200,15 @@ fn bring_to_newest(
     };
     let tree = stage.path().join("tree");
     fs::create_dir(&tree)?;
-    let mut fresh = Vec::new();
-    let files = match repository_kept {
-        Some(old) => old.files.clone(),
-        None => {
-            let files = source::fetch_repository(script, &commit, stage.path(), &tree)?;
-            fresh.extend(files.iter().cloned());
-            files
-        }
-    };
-    let helper_state = match (&helper, helper_kept) {
-        (Some(_), Some(have)) => Some(have.clone()),
-        (Some((helper, build, release)), None) => {
-            let file = source::fetch_helper(helper, build, release, stage.path(), &tree)?;
-            fresh.push(file.clone());
-            Some(HelperState {
-                version: release.version.clone(),
-                files: vec![file],
-            })
-        }
-        (None, _) => None,
-    };
-    let entry = ScriptState {
-        commit: commit.clone(),
-        files,
-        helper: helper_state,
-    };
+    let files = source::fetch_repository(script, &commit, stage.path(), &tree)?;
 
     // What lum installed before is lum's to replace. Anything else that is there stays, unless
     // it is already what lum would write.
-    let owned: Vec<&str> = old.iter().flat_map(ScriptState::all_files).collect();
-    let in_the_way = conflicts(dir, &tree, &fresh, &owned);
+    let owned: Vec<&str> = old
+        .iter()
+        .flat_map(|old| old.files.iter().map(String::as_str))
+        .collect();
+    let in_the_way = conflicts(dir, &tree, &files, &owned);
     if !in_the_way.is_empty() && !force {
         let (were, differ, them) = match in_the_way.len() {
             1 => ("was", "differs", "it"),
@@ -266,55 +228,38 @@ fn bring_to_newest(
             println!("\u{2713} {done}");
         }
     };
-    if repository_kept.is_none() {
-        match &old {
-            Some(old) if old.commit != commit => announce(
-                format!(
-                    "Updated {name} {} -> {}",
-                    short(&old.commit),
-                    short(&commit)
-                ),
-                format!("update {} -> {}", short(&old.commit), short(&commit)),
+    match &old {
+        Some(old) if old.commit != commit => announce(
+            format!(
+                "Updated {name} {} -> {}",
+                short(&old.commit),
+                short(&commit)
             ),
-            Some(_) => announce(
-                format!("Restored {name} {}", short(&commit)),
-                format!("restore {}", short(&commit)),
-            ),
-            None => announce(
-                format!("Installed {name} {}", short(&commit)),
-                format!("install {}", short(&commit)),
-            ),
-        }
-    }
-    if let (Some((_, _, release)), None) = (&helper, helper_kept) {
-        let version = &release.version;
-        match old.as_ref().and_then(|old| old.helper.as_ref()) {
-            Some(have) if have.version != *version => announce(
-                format!("Updated {name} helper {} -> {version}", have.version),
-                format!("update its helper {} -> {version}", have.version),
-            ),
-            Some(_) => announce(
-                format!("Restored {name} helper {version}"),
-                format!("restore its helper {version}"),
-            ),
-            None => announce(
-                format!("Installed {name} helper {version}"),
-                format!("install its helper {version}"),
-            ),
-        }
+            format!("update {} -> {}", short(&old.commit), short(&commit)),
+        ),
+        Some(_) => announce(
+            format!("Restored {name} {}", short(&commit)),
+            format!("restore {}", short(&commit)),
+        ),
+        None => announce(
+            format!("Installed {name} {}", short(&commit)),
+            format!("install {}", short(&commit)),
+        ),
     }
     if dry_run {
         return Ok(());
     }
 
-    place(&tree, dir, &fresh)?;
+    place(&tree, dir, &files)?;
     // Files that an earlier install put there and this one does not.
-    let current: Vec<&str> = entry.all_files().collect();
+    let current: Vec<&str> = files.iter().map(String::as_str).collect();
     remove(
         dir,
         owned.iter().copied().filter(|file| !current.contains(file)),
     )?;
-    state.scripts.insert(name.to_owned(), entry);
+    state
+        .scripts
+        .insert(name.to_owned(), ScriptState { commit, files });
     state::save(dir, state)
 }
 
@@ -440,27 +385,6 @@ fn describe_commit(
             short(&entry.commit)
         ),
         None => format!("{}, newest {newest_text}", presence.label()),
-    }
-}
-
-fn describe_helper(
-    have: Option<&HelperState>,
-    newest: &Result<source::HelperRelease, String>,
-) -> String {
-    let newest_text = match newest {
-        Ok(release) => release.version.clone(),
-        Err(error) => format!("unknown ({error})"),
-    };
-    match have {
-        Some(have)
-            if newest
-                .as_ref()
-                .is_ok_and(|release| release.version == have.version) =>
-        {
-            format!("{}, up to date", have.version)
-        }
-        Some(have) => format!("{}, newest {newest_text}", have.version),
-        None => format!("not installed, newest {newest_text}"),
     }
 }
 

@@ -16,24 +16,6 @@ pub(crate) struct Script {
     /// What to take from the repository and where it goes in the config folder, as paths
     /// in both: a folder ending in `/` with everything in it, or a single file.
     pub files: &'static [(&'static str, &'static str)],
-    /// A program the script runs, which upstream builds only for its releases.
-    pub helper: Option<Helper>,
-}
-
-/// A prebuilt program in the release assets of a script's repository.
-pub(crate) struct Helper {
-    /// The release asset: a zip laid out like the config folder.
-    pub asset: &'static str,
-    pub builds: &'static [HelperBuild],
-}
-
-pub(crate) struct HelperBuild {
-    /// A `std::env::consts::OS` value.
-    pub os: &'static str,
-    /// The `std::env::consts::ARCH` values the program runs on.
-    pub arch: &'static [&'static str],
-    /// The program's path in the zip, which is also its path in the config folder.
-    pub file: &'static str,
 }
 
 impl Script {
@@ -42,20 +24,11 @@ impl Script {
         self.files.iter().map(|(_, to)| to.trim_end_matches('/'))
     }
 
-    /// The helper program for this OS and CPU, if upstream builds one.
-    pub(crate) fn helper_build(&self) -> Option<(&Helper, &HelperBuild)> {
-        let helper = self.helper.as_ref()?;
-        let build = helper.builds.iter().find(|build| {
-            build.os == std::env::consts::OS && build.arch.contains(&std::env::consts::ARCH)
-        })?;
-        Some((helper, build))
-    }
-
-    /// The variable that points a test at a local file instead of the network:
-    /// `LUM_MPV_TEST_ARCHIVE_<NAME>` for the repository, `LUM_MPV_TEST_HELPER_<NAME>` for the zip.
-    pub(crate) fn test_env(&self, kind: &str) -> String {
+    /// The variable that points a test at a local archive instead of the repository:
+    /// `LUM_MPV_TEST_ARCHIVE_<NAME>`.
+    pub(crate) fn test_env(&self) -> String {
         format!(
-            "LUM_MPV_TEST_{kind}_{}",
+            "LUM_MPV_TEST_ARCHIVE_{}",
             self.name.replace('-', "_").to_ascii_uppercase()
         )
     }
@@ -71,31 +44,12 @@ pub(crate) const SCRIPTS: &[Script] = &[
             ("src/fonts/uosc_icons.otf", "fonts/uosc_icons.otf"),
             ("src/fonts/uosc_textures.ttf", "fonts/uosc_textures.ttf"),
         ],
-        // The command line tool uosc calls for subtitle search, downloads and the clipboard.
-        // Upstream builds it for releases only, and the macOS build is for Intel: Apple
-        // silicon runs it under Rosetta.
-        helper: Some(Helper {
-            asset: "uosc.zip",
-            builds: &[
-                HelperBuild {
-                    os: "linux",
-                    arch: &["x86_64"],
-                    file: "scripts/uosc/bin/ziggy-linux",
-                },
-                HelperBuild {
-                    os: "macos",
-                    arch: &["x86_64", "aarch64"],
-                    file: "scripts/uosc/bin/ziggy-darwin",
-                },
-            ],
-        }),
     },
     Script {
         name: "thumbfast",
         owner: "po5",
         repo: "thumbfast",
         files: &[("thumbfast.lua", "scripts/thumbfast.lua")],
-        helper: None,
     },
     // nsxiv's thumbnail mode: a gallery of the playlist. Each copy of the worker makes
     // thumbnails beside the others.
@@ -123,7 +77,6 @@ pub(crate) const SCRIPTS: &[Script] = &[
                 "scripts/gallery-thumbgen-4.lua",
             ),
         ],
-        helper: None,
     },
     // Only its status line: mpv does the rest of an image viewer itself.
     Script {
@@ -131,15 +84,13 @@ pub(crate) const SCRIPTS: &[Script] = &[
         owner: "occivink",
         repo: "mpv-image-viewer",
         files: &[("scripts/status-line.lua", "scripts/status-line.lua")],
-        helper: None,
     },
 ];
 
 /// The files lum keeps settings in, each with the keys it owns.
-pub(crate) static SETTINGS: [&SettingsSpec; 5] = [
+pub(crate) static SETTINGS: [&SettingsSpec; 4] = [
     &MPV_CONF,
     &INPUT_CONF,
-    &UOSC_CONF,
     &PLAYLIST_VIEW_CONF,
     &STATUS_LINE_CONF,
 ];
@@ -354,13 +305,6 @@ static INPUT_CONF: SettingsSpec = SettingsSpec {
     ],
 };
 
-static UOSC_CONF: SettingsSpec = SettingsSpec {
-    file: uosc_conf,
-    dialect: Dialect::MpvConf,
-    // Open the next file in the folder when the current one ends.
-    values: &[setting("autoload", "yes")],
-};
-
 static PLAYLIST_VIEW_CONF: SettingsSpec = SettingsSpec {
     file: playlist_view_conf,
     dialect: Dialect::MpvConf,
@@ -411,10 +355,6 @@ fn mpv_conf(dir: &Path) -> Result<PathBuf> {
 
 fn input_conf(dir: &Path) -> Result<PathBuf> {
     Ok(dir.join("input.conf"))
-}
-
-fn uosc_conf(dir: &Path) -> Result<PathBuf> {
-    Ok(dir.join("script-opts").join("uosc.conf"))
 }
 
 fn playlist_view_conf(dir: &Path) -> Result<PathBuf> {

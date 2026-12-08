@@ -25,23 +25,6 @@ pub(crate) struct MpvState {
 pub(crate) struct ScriptState {
     pub commit: String,
     pub files: Vec<String>,
-    #[serde(default)]
-    pub helper: Option<HelperState>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct HelperState {
-    /// The release the program is from.
-    pub version: String,
-    pub files: Vec<String>,
-}
-
-impl ScriptState {
-    /// Every file lum put there for this script.
-    pub(crate) fn all_files(&self) -> impl Iterator<Item = &str> {
-        let helper = self.helper.iter().flat_map(|helper| &helper.files);
-        self.files.iter().chain(helper).map(String::as_str)
-    }
 }
 
 /// What lum installed in `dir`. Files it installed in another folder say nothing about this
