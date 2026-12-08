@@ -88,7 +88,7 @@ pub enum Commands {
         #[usage(subcommand)]
         command: FontsCommand,
     },
-    /// Set up mpv with uosc and thumbfast, and keep its settings. (Linux and macOS)
+    /// Set up mpv with uosc, thumbfast and an image mode with nsxiv's keys. (Linux and macOS)
     Mpv {
         #[usage(subcommand)]
         command: MpvCommand,
@@ -529,7 +529,7 @@ pub enum FontsCommand {
 
 #[derive(Debug, usage_rs::Subcommands)]
 pub enum MpvCommand {
-    /// Install uosc and thumbfast at their newest commits and apply lum's settings.
+    /// Install mpv's scripts at their newest commits and apply lum's settings.
     #[usage(effect = "write")]
     Install {
         /// Replace files in mpv's folder that lum did not install.
@@ -539,7 +539,7 @@ pub enum MpvCommand {
         #[usage(long)]
         dry_run: bool,
     },
-    /// Update uosc and thumbfast to their newest commits and reapply lum's settings.
+    /// Update mpv's scripts to their newest commits and reapply lum's settings.
     #[usage(effect = "write")]
     Update {
         /// Replace files in mpv's folder that lum did not install.

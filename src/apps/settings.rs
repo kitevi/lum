@@ -78,14 +78,26 @@ impl Value {
 }
 
 impl Dialect {
-    /// The key and the raw value of an entry line.
-    fn split(self, line: &str) -> Option<(&str, &str)> {
+    /// The section, key and raw value of an entry line. An entry is in `current`, the
+    /// section its header opened, unless it is an input binding that names its own in
+    /// braces after the key; `{default}` names the section "".
+    fn split<'a>(self, line: &'a str, current: &'a str) -> Option<(&'a str, &'a str, &'a str)> {
         let at = match self {
             Dialect::Inih => line.find(['=', ':']),
             Dialect::Snes9x | Dialect::MpvConf => line.find('='),
             Dialect::MpvInput => line.find([' ', '\t']),
         }?;
-        Some((line[..at].trim(), &line[at + 1..]))
+        let (key, raw) = (line[..at].trim(), &line[at + 1..]);
+        if matches!(self, Dialect::MpvInput)
+            && let Some((section, raw)) = raw
+                .trim_start()
+                .strip_prefix('{')
+                .and_then(|rest| rest.split_once('}'))
+        {
+            let section = section.trim();
+            return Some((if section == "default" { "" } else { section }, key, raw));
+        }
+        Some((current, key, raw))
     }
 
     /// A raw value as the app reads it.
@@ -152,7 +164,7 @@ impl Dialect {
     }
 
     /// An entry line, written the way the app writes it.
-    fn line(self, key: &str, value: &str) -> String {
+    fn line(self, section: &str, key: &str, value: &str) -> String {
         match self {
             Dialect::Inih => format!("{key}={value}"),
             Dialect::Snes9x => {
@@ -166,7 +178,8 @@ impl Dialect {
                 format!("{key} = {}", value.replace('#', "##"))
             }
             Dialect::MpvConf => format!("{key}={}", quote_mpv(value)),
-            Dialect::MpvInput => format!("{key} {value}"),
+            Dialect::MpvInput if section.is_empty() => format!("{key} {value}"),
+            Dialect::MpvInput => format!("{key} {{{section}}} {value}"),
         }
     }
 
@@ -198,18 +211,17 @@ fn quote_mpv(value: &str) -> String {
 /// The value of `key` in `[section]`. The last one counts, as in mGBA and snes9x.
 fn get(text: &str, dialect: Dialect, section: &str, key: &str) -> Option<String> {
     // Entries before the first header are in the section named "".
-    let mut current = Some("");
+    let mut current = "";
     let mut value = None;
     for line in text.lines() {
         let line = line.trim();
         if dialect.has_sections()
             && let Some(name) = section_name(line)
         {
-            current = Some(name);
-        } else if current == Some(section)
-            && !dialect.is_comment(line)
-            && let Some((found, raw)) = dialect.split(line)
-            && found == key
+            current = name;
+        } else if !dialect.is_comment(line)
+            && let Some((found_section, found, raw)) = dialect.split(line, current)
+            && (found_section, found) == (section, key)
         {
             value = Some(dialect.decode(raw));
         }
@@ -222,9 +234,9 @@ fn get(text: &str, dialect: Dialect, section: &str, key: &str) -> Option<String>
 /// their own endings; new ones copy the file's.
 fn set(text: &str, dialect: Dialect, section: &str, key: &str, value: &str) -> String {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let entry = dialect.line(key, value);
+    let entry = dialect.line(section, key, value);
     let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
-    let mut current = Some(String::new());
+    let mut current = String::new();
     let mut last_in_section = None;
     let mut first_header = None;
     let mut found = false;
@@ -237,18 +249,19 @@ fn set(text: &str, dialect: Dialect, section: &str, key: &str, value: &str) -> S
             if name == section {
                 last_in_section = Some(index);
             }
-            current = Some(name.to_owned());
+            current = name.to_owned();
             continue;
         }
-        if current.as_deref() != Some(section) || trimmed.is_empty() || dialect.is_comment(trimmed)
-        {
+        if trimmed.is_empty() || dialect.is_comment(trimmed) {
+            continue;
+        }
+        // A line that is no entry belongs to the section its header opened.
+        let entry_here = dialect.split(trimmed, &current);
+        if entry_here.map_or(current.as_str(), |(in_section, _, _)| in_section) != section {
             continue;
         }
         last_in_section = Some(index);
-        if dialect
-            .split(trimmed)
-            .is_some_and(|(found, _)| found == key)
-        {
+        if entry_here.is_some_and(|(_, found, _)| found == key) {
             let ending = line[line.trim_end_matches(['\r', '\n']).len()..].to_owned();
             *line = format!("{entry}{ending}");
             found = true;
@@ -262,7 +275,8 @@ fn set(text: &str, dialect: Dialect, section: &str, key: &str, value: &str) -> S
                 }
                 lines.insert(index + 1, format!("{entry}{newline}"));
             }
-            None if section.is_empty() => {
+            // Input bindings name their section themselves, so they need no header.
+            None if section.is_empty() || !dialect.has_sections() => {
                 // The options before the first `[profile]` header: ahead of it, or at the end.
                 match first_header {
                     Some(at) => {
@@ -421,11 +435,11 @@ mod tests {
     #[test]
     fn snes9x_values_round_trip_hashes_spaces_and_trailing_backslashes() {
         for value in ["a#b", " padded ", r"C:\", "plain"] {
-            let line = Dialect::Snes9x.line("Key", value);
-            let (_, raw) = Dialect::Snes9x.split(&line).unwrap();
+            let line = Dialect::Snes9x.line("", "Key", value);
+            let (_, _, raw) = Dialect::Snes9x.split(&line, "").unwrap();
             assert_eq!(Dialect::Snes9x.decode(raw), value, "{line}");
         }
-        assert_eq!(Dialect::Snes9x.line("Key", "a#b"), "Key = a##b");
+        assert_eq!(Dialect::Snes9x.line("", "Key", "a#b"), "Key = a##b");
     }
 
     #[test]
@@ -537,18 +551,18 @@ mod tests {
             "\"q\"",
             "it's \"x\"",
         ] {
-            let line = Dialect::MpvConf.line("key", value);
-            let (_, raw) = Dialect::MpvConf.split(&line).unwrap();
+            let line = Dialect::MpvConf.line("", "key", value);
+            let (_, _, raw) = Dialect::MpvConf.split(&line, "").unwrap();
             assert_eq!(Dialect::MpvConf.decode(raw), value, "{line}");
         }
-        assert_eq!(Dialect::MpvConf.line("hwdec", "vaapi"), "hwdec=vaapi");
-        assert_eq!(Dialect::MpvConf.line("color", "#fff"), "color=\"#fff\"");
+        assert_eq!(Dialect::MpvConf.line("", "hwdec", "vaapi"), "hwdec=vaapi");
+        assert_eq!(Dialect::MpvConf.line("", "color", "#fff"), "color=\"#fff\"");
     }
 
     const INPUT: &str = "# keys\nMBTN_RIGHT script-binding uosc/menu\n> script-binding uosc/next # next file\n[ multiply speed 0.9091\n";
 
     #[test]
-    fn input_bindings_split_at_the_first_space_and_have_no_sections() {
+    fn input_bindings_split_at_the_first_space() {
         assert_eq!(
             get(INPUT, Dialect::MpvInput, "", "MBTN_RIGHT").as_deref(),
             Some("script-binding uosc/menu")
@@ -584,6 +598,41 @@ mod tests {
             "script-binding uosc/open-file",
         );
         assert_eq!(text, format!("{INPUT}o script-binding uosc/open-file\n"));
+    }
+
+    const SECTIONS: &str =
+        "h seek -5\nh {image} keypress LEFT\n{ { image } add gamma -3\nl {default} seek 5\n";
+
+    #[test]
+    fn input_bindings_name_their_section_after_the_key() {
+        let binding = |section, key| get(SECTIONS, Dialect::MpvInput, section, key);
+        assert_eq!(binding("", "h").as_deref(), Some("seek -5"));
+        assert_eq!(binding("image", "h").as_deref(), Some("keypress LEFT"));
+        assert_eq!(binding("image", "{").as_deref(), Some("add gamma -3"));
+        assert_eq!(binding("", "l").as_deref(), Some("seek 5"));
+        assert_eq!(binding("image", "l"), None);
+
+        // A binding of a section is not the key's binding outside it.
+        let text = set(SECTIONS, Dialect::MpvInput, "image", "h", "keypress RIGHT");
+        assert_eq!(
+            text,
+            SECTIONS.replace("h {image} keypress LEFT", "h {image} keypress RIGHT")
+        );
+        // A new one goes after the last of its section, or at the end, with no header.
+        assert_eq!(
+            set(&text, Dialect::MpvInput, "image", "j", "keypress DOWN"),
+            text.replace("add gamma -3\n", "add gamma -3\nj {image} keypress DOWN\n")
+        );
+        assert_eq!(
+            set(
+                "x cycle pause\n",
+                Dialect::MpvInput,
+                "image",
+                "j",
+                "keypress DOWN"
+            ),
+            "x cycle pause\nj {image} keypress DOWN\n"
+        );
     }
 
     #[cfg(unix)]

@@ -82,6 +82,9 @@ fn install_cmd(force: bool, dry_run: bool) -> Result<()> {
     if which::which("mpv").is_err() {
         println!("Note: mpv is not on PATH; install it with your package manager.");
     }
+    if which::which("ffmpeg").is_err() {
+        println!("Note: ffmpeg is not on PATH; the gallery needs it to make thumbnails.");
+    }
     Ok(())
 }
 

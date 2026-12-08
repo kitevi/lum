@@ -80,7 +80,9 @@ pub(crate) enum Dialect {
     /// Options before the first `[profile]` header are in the section named `""`.
     MpvConf,
     /// mpv's `input.conf`: `KEY command`, split at the first space. A `#` that starts a
-    /// word outside quotes begins a comment. There are no sections, so the section is `""`.
+    /// word outside quotes begins a comment. There are no headers: a binding of an input
+    /// section names it after the key, `KEY {section} command`, and the others, like
+    /// those that name `{default}`, are in the section named `""`.
     MpvInput,
 }
 

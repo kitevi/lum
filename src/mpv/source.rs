@@ -113,13 +113,20 @@ fn unpack(script: &Script, archive: &Path, tree: &Path) -> Result<Vec<String>> {
         let Some(path) = repo_path(&entry.path()?) else {
             continue;
         };
-        let Some((index, target)) = destination(script.files, &path) else {
+        let targets = destinations(script.files, &path);
+        if targets.is_empty() {
             continue;
-        };
+        }
         let executable = entry.header().mode().is_ok_and(|mode| mode & 0o111 != 0);
-        write_file(&tree.join(&target), &mut entry, executable)?;
-        taken[index] += 1;
-        staged.push(target);
+        let mut data = Vec::new();
+        entry
+            .read_to_end(&mut data)
+            .context("failed to read the repository archive")?;
+        for (index, target) in targets {
+            write_file(&tree.join(&target), &mut data.as_slice(), executable)?;
+            taken[index] += 1;
+            staged.push(target);
+        }
     }
     if let Some(index) = taken.iter().position(|&count| count == 0) {
         bail!(
@@ -147,18 +154,23 @@ fn repo_path(path: &Path) -> Option<String> {
     (parts.len() > 1).then(|| parts[1..].join("/"))
 }
 
-/// Where a file of the repository goes in the config folder, and which of `files` takes it.
-fn destination(files: &[(&str, &str)], path: &str) -> Option<(usize, String)> {
-    files.iter().enumerate().find_map(|(index, (from, to))| {
-        let target = if from.ends_with('/') {
-            format!("{to}{}", path.strip_prefix(from)?)
-        } else if path == *from {
-            (*to).to_owned()
-        } else {
-            return None;
-        };
-        Some((index, target))
-    })
+/// Where a file of the repository goes in the config folder, once for each of `files`
+/// that takes it, with that one's index.
+fn destinations(files: &[(&str, &str)], path: &str) -> Vec<(usize, String)> {
+    files
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (from, to))| {
+            let target = if from.ends_with('/') {
+                format!("{to}{}", path.strip_prefix(from)?)
+            } else if path == *from {
+                (*to).to_owned()
+            } else {
+                return None;
+            };
+            Some((index, target))
+        })
+        .collect()
 }
 
 fn write_file(path: &Path, from: &mut impl Read, executable: bool) -> Result<()> {
@@ -190,16 +202,31 @@ mod tests {
     #[test]
     fn a_folder_maps_with_its_contents_and_a_file_maps_alone() {
         assert_eq!(
-            destination(FILES, "src/uosc/lib/text.lua"),
-            Some((0, "scripts/uosc/lib/text.lua".into()))
+            destinations(FILES, "src/uosc/lib/text.lua"),
+            [(0, "scripts/uosc/lib/text.lua".to_owned())]
         );
         assert_eq!(
-            destination(FILES, "src/fonts/icons.otf"),
-            Some((1, "fonts/icons.otf".into()))
+            destinations(FILES, "src/fonts/icons.otf"),
+            [(1, "fonts/icons.otf".to_owned())]
         );
-        assert_eq!(destination(FILES, "src/fonts/other.otf"), None);
-        assert_eq!(destination(FILES, "src/uosc.conf"), None);
-        assert_eq!(destination(FILES, "README.md"), None);
+        assert!(destinations(FILES, "src/fonts/other.otf").is_empty());
+        assert!(destinations(FILES, "src/uosc.conf").is_empty());
+        assert!(destinations(FILES, "README.md").is_empty());
+    }
+
+    #[test]
+    fn a_file_can_go_to_several_places() {
+        let copies = [
+            ("worker.lua", "scripts/worker-1.lua"),
+            ("worker.lua", "scripts/worker-2.lua"),
+        ];
+        assert_eq!(
+            destinations(&copies, "worker.lua"),
+            [
+                (0, "scripts/worker-1.lua".to_owned()),
+                (1, "scripts/worker-2.lua".to_owned())
+            ]
+        );
     }
 
     #[test]

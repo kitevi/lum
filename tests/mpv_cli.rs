@@ -41,6 +41,24 @@ const UOSC_2: &[(&str, &str)] = &[
 
 const THUMBFAST: &[(&str, &str)] = &[("thumbfast.lua", "-- thumbfast"), ("README.md", "readme")];
 
+const GALLERY_VIEW: &[(&str, &str)] = &[
+    ("scripts/playlist-view.lua", "-- playlist view"),
+    ("scripts/gallery-thumbgen.lua", "-- thumbgen"),
+    ("scripts/contact-sheet.lua", "-- not taken"),
+    ("script-modules/gallery.lua", "-- gallery"),
+];
+
+const IMAGE_VIEWER: &[(&str, &str)] = &[
+    ("scripts/status-line.lua", "-- status line"),
+    ("scripts/minimap.lua", "-- not taken"),
+];
+
+/// The scripts whose upstream the tests do not change, with their archives.
+const OTHER_SCRIPTS: [(&str, &[(&str, &str)]); 2] = [
+    ("GALLERY_VIEW", GALLERY_VIEW),
+    ("IMAGE_VIEWER", IMAGE_VIEWER),
+];
+
 fn mpv_dir(home: &TempDir) -> PathBuf {
     home.path().join("mpv")
 }
@@ -63,6 +81,12 @@ fn lum(home: &TempDir) -> Command {
             upstream_file(home, "missing"),
         )
         .env("LUM_MPV_TEST_HELPER_UOSC", upstream_file(home, "missing"));
+    for (name, _) in OTHER_SCRIPTS {
+        cmd.env(
+            format!("LUM_MPV_TEST_ARCHIVE_{name}"),
+            upstream_file(home, "missing"),
+        );
+    }
     cmd
 }
 
@@ -78,6 +102,12 @@ fn lum_upstream(home: &TempDir) -> Command {
         upstream_file(home, "thumbfast.tar.gz"),
     )
     .env("LUM_MPV_TEST_HELPER_UOSC", upstream_file(home, "uosc.zip"));
+    for (name, _) in OTHER_SCRIPTS {
+        cmd.env(
+            format!("LUM_MPV_TEST_ARCHIVE_{name}"),
+            upstream_file(home, &format!("{name}.tar.gz")),
+        );
+    }
     cmd
 }
 
@@ -116,6 +146,9 @@ fn publish(home: &TempDir, uosc: &[(&str, &str)], thumbfast: &[(&str, &str)], he
     fs::write(dir.join("uosc.tar.gz"), tar_gz(uosc)).unwrap();
     fs::write(dir.join("thumbfast.tar.gz"), tar_gz(thumbfast)).unwrap();
     fs::write(dir.join("uosc.zip"), helper_zip(helper)).unwrap();
+    for (name, files) in OTHER_SCRIPTS {
+        fs::write(dir.join(format!("{name}.tar.gz")), tar_gz(files)).unwrap();
+    }
 }
 
 /// A home with upstream at its first commits, and lum installed from it.
@@ -154,16 +187,29 @@ fn install_sets_up_scripts_fonts_helper_and_settings() {
         .success()
         .stdout(contains("Installed uosc"))
         .stdout(contains("Installed thumbfast"))
-        .stdout(contains("Set 5 settings"))
-        .stdout(contains("Set 9 settings"))
-        .stdout(contains("Set 1 setting in"));
+        .stdout(contains("Installed gallery-view"))
+        .stdout(contains("Installed image-viewer"))
+        .stdout(contains("Set 23 settings"))
+        .stdout(contains("Set 86 settings"))
+        .stdout(contains("Set 1 setting in"))
+        .stdout(contains("Set 5 settings"));
 
     assert_eq!(read(&home, "scripts/uosc/main.lua"), "-- uosc 1");
     assert_eq!(read(&home, "scripts/uosc/lib/old.lua"), "-- old");
     assert_eq!(read(&home, "fonts/uosc_icons.otf"), "icons 1");
     assert_eq!(read(&home, "fonts/uosc_textures.ttf"), "textures 1");
     assert_eq!(read(&home, "scripts/thumbfast.lua"), "-- thumbfast");
+    assert_eq!(read(&home, "scripts/playlist-view.lua"), "-- playlist view");
+    assert_eq!(read(&home, "script-modules/gallery.lua"), "-- gallery");
+    for worker in 1..=4 {
+        let path = format!("scripts/gallery-thumbgen-{worker}.lua");
+        assert_eq!(read(&home, &path), "-- thumbgen", "one copy per worker");
+    }
+    assert!(!exists(&home, "scripts/gallery-thumbgen.lua"));
+    assert_eq!(read(&home, "scripts/status-line.lua"), "-- status line");
     assert!(!exists(&home, "README.md"), "only what a script takes");
+    assert!(!exists(&home, "scripts/contact-sheet.lua"));
+    assert!(!exists(&home, "scripts/minimap.lua"));
     assert_eq!(exists(&home, HELPER), HAS_HELPER);
     #[cfg(unix)]
     if HAS_HELPER {
@@ -175,21 +221,56 @@ fn install_sets_up_scripts_fonts_helper_and_settings() {
         assert_ne!(mode & 0o111, 0, "the helper must be executable");
     }
 
-    assert_eq!(
-        read(&home, "mpv.conf"),
-        format!(
-            "border=no\nosd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\n"
-        )
+    let conf = read(&home, "mpv.conf");
+    assert!(
+        conf.starts_with(&format!(
+            "border=no\n{}\n[image]\nprofile-cond=(function(v)",
+            global_options()
+        )),
+        "{conf}"
     );
-    assert_eq!(
-        read(&home, "input.conf"),
-        "MBTN_RIGHT script-binding uosc/menu\nmenu script-binding uosc/menu\n> script-binding uosc/next\n< script-binding uosc/prev\no script-binding uosc/open-file\np script-binding uosc/playlist\ns script-binding uosc/subtitles\na script-binding uosc/audio\ntab script-binding uosc/toggle-progress\n"
+    for line in [
+        "\nprofile-restore=copy\nscript-opts-add=status_line-enabled=yes,uosc-disable_elements=\"timeline,controls,volume,speed\"\n",
+        "\n\n[image-bindings]\nprofile-cond=",
+        "\ninput-commands=no-osd set user-data/lum/image 1; enable-section image allow-hide-cursor+allow-vo-dragging\n",
+        "\n\n[non-image]\nprofile-cond=get('user-data/lum/image') == '1' and ",
+        "\n\n[image-animation]\nprofile-cond=",
+    ] {
+        assert!(conf.contains(line), "{line} in {conf}");
+    }
+    assert!(conf.ends_with("\nloop-file=inf\n"), "{conf}");
+    let input = read(&home, "input.conf");
+    assert!(
+        input.starts_with("MBTN_RIGHT script-binding uosc/menu\nmenu script-binding uosc/menu\n> script-binding uosc/next\n< script-binding uosc/prev\no script-binding uosc/open-file\np script-binding uosc/playlist\ns script-binding uosc/subtitles\na script-binding uosc/audio\ntab script-binding uosc/toggle-progress\nn {image} playlist-next\n"),
+        "{input}"
+    );
+    for line in [
+        "\nh {image} repeatable keypress LEFT\n",
+        "\nMBTN_LEFT {image} ignore\n",
+    ] {
+        assert!(input.contains(line), "{line} in {input}");
+    }
+    assert!(
+        input.ends_with("\nCtrl+p {image} frame-back-step\n"),
+        "{input}"
     );
     assert_eq!(read(&home, "script-opts/uosc.conf"), "autoload=yes\n");
+    assert_eq!(
+        read(&home, "script-opts/playlist_view.conf"),
+        "FLAG=m\nREMOVE=D\nRANDOM=\nmouse_support=no\nthumbnail_size=(ww * wh <= 1366 * 768) and {128, 128} or (ww * wh <= 1920 * 1200) and {192, 192} or {256, 256}\n"
+    );
+    assert_eq!(read(&home, "script-opts/status_line.conf"), "enabled=no\n");
     assert!(
         home.path().join("config/lum/mpv-state.json").exists(),
         "lum records what it installed"
     );
+}
+
+/// The options lum keeps before the first profile of `mpv.conf`, after the user's own.
+fn global_options() -> String {
+    format!(
+        "osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=video-zoom,panscan,video-align-x,video-align-y,video-rotate,vf\n"
+    )
 }
 
 #[test]
@@ -239,7 +320,7 @@ fn settings_change_only_the_lines_lum_owns() {
     .unwrap();
     fs::write(
         mpv_dir(&home).join("input.conf"),
-        "# keys\ns screenshot\n> playlist-next\nx cycle pause\n",
+        "# keys\ns screenshot\n> playlist-next\nx cycle pause\nh seek -5\n",
     )
     .unwrap();
 
@@ -248,15 +329,24 @@ fn settings_change_only_the_lines_lum_owns() {
         .assert()
         .success();
 
-    assert_eq!(
-        read(&home, "mpv.conf"),
-        format!(
-            "# my player\nborder=no\nvolume=70\nosd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\n\n[slow]\nborder=no\nprofile-desc=slow machine\n"
-        )
+    // Missing options go before the first profile, and lum's profiles after the user's.
+    let conf = read(&home, "mpv.conf");
+    assert!(
+        conf.starts_with(&format!(
+            "# my player\nborder=no\nvolume=70\n{}\n[slow]\nborder=no\nprofile-desc=slow machine\n\n[image]\nprofile-cond=",
+            global_options()
+        )),
+        "{conf}"
     );
-    assert_eq!(
-        read(&home, "input.conf"),
-        "# keys\ns script-binding uosc/subtitles\n> script-binding uosc/next\nx cycle pause\nMBTN_RIGHT script-binding uosc/menu\nmenu script-binding uosc/menu\n< script-binding uosc/prev\no script-binding uosc/open-file\np script-binding uosc/playlist\na script-binding uosc/audio\ntab script-binding uosc/toggle-progress\n"
+    // Image mode's h is not the user's h, which stays.
+    let input = read(&home, "input.conf");
+    assert!(
+        input.starts_with("# keys\ns script-binding uosc/subtitles\n> script-binding uosc/next\nx cycle pause\nh seek -5\nMBTN_RIGHT script-binding uosc/menu\nmenu script-binding uosc/menu\n< script-binding uosc/prev\no script-binding uosc/open-file\np script-binding uosc/playlist\na script-binding uosc/audio\ntab script-binding uosc/toggle-progress\nn {image} playlist-next\n"),
+        "{input}"
+    );
+    assert!(
+        input.contains("\nh {image} repeatable keypress LEFT\n"),
+        "{input}"
     );
 }
 
@@ -382,7 +472,7 @@ fn a_dry_run_changes_nothing() {
         .success()
         .stdout(contains("uosc: would install"))
         .stdout(contains("thumbfast: would install"))
-        .stdout(contains("mpv.conf: would set 5 settings"))
+        .stdout(contains("mpv.conf: would set 23 settings"))
         .stdout(contains("border: (unset) -> no"));
     assert!(!mpv_dir(&home).exists(), "no folder, no file");
     assert!(!home.path().join("config/lum/mpv-state.json").exists());
@@ -455,8 +545,15 @@ fn status_tells_what_is_installed_current_and_drifted() {
         report.contains("uosc:              not installed, newest "),
         "{report}"
     );
-    assert!(report.contains("mpv.conf:          5 to apply"), "{report}");
+    assert!(
+        report.contains("mpv.conf:          23 to apply"),
+        "{report}"
+    );
     assert!(report.contains("  border: (unset) -> no"), "{report}");
+    assert!(
+        report.contains("  [image] h: (unset) -> repeatable keypress LEFT"),
+        "{report}"
+    );
     assert!(report.contains("lum mpv install"), "{report}");
 
     lum_upstream(&home)
@@ -484,7 +581,10 @@ fn status_tells_what_is_installed_current_and_drifted() {
         report.contains("thumbfast:         installed ("),
         "{report}"
     );
-    assert!(report.contains("mpv.conf:          5 to apply"), "{report}");
+    assert!(
+        report.contains("mpv.conf:          23 to apply"),
+        "{report}"
+    );
     assert!(report.contains("  border: yes -> no"), "{report}");
 }
 
@@ -508,14 +608,17 @@ fn uninstall_removes_what_lum_installed_and_nothing_else() {
         .assert()
         .success()
         .stdout(contains("Removed uosc"))
-        .stdout(contains("Removed thumbfast"));
+        .stdout(contains("Removed thumbfast"))
+        .stdout(contains("Removed gallery-view"));
 
     assert!(
         !exists(&home, "scripts/uosc"),
         "its folder goes with its files"
     );
     assert!(!exists(&home, "scripts/thumbfast.lua"));
+    assert!(!exists(&home, "scripts/gallery-thumbgen-4.lua"));
     assert!(!exists(&home, "fonts"), "an emptied folder goes too");
+    assert!(!exists(&home, "script-modules"));
     assert_eq!(read(&home, "scripts/mine.lua"), "-- mine");
     assert!(read(&home, "mpv.conf").contains("border=no"));
     assert!(read(&home, "input.conf").contains("uosc/menu"));

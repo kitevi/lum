@@ -412,7 +412,7 @@ pub(crate) fn count(n: usize, noun: &str) -> String {
 }
 
 pub(crate) fn field(label: &str, value: &str) {
-    println!("{label:<19}{value}");
+    println!("{label:<18} {value}");
 }
 
 fn yes_no(value: bool) -> &'static str {

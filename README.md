@@ -309,7 +309,9 @@ See `src/display/README.md`.
 
 ### mpv
 
-Linux and macOS. `lum mpv` sets up mpv's config folder with uosc and thumbfast, taken from their repositories at the newest commit, and keeps a few settings in `mpv.conf`, `input.conf` and uosc's options. It does not install mpv itself.
+Linux and macOS. `lum mpv` sets up mpv's config folder with uosc and thumbfast for video, and for images an image mode with nsxiv's keys and a thumbnail gallery. The scripts are taken from their repositories at the newest commit, and lum keeps a few settings in `mpv.conf`, `input.conf` and the scripts' options. It does not install mpv itself; image mode needs mpv 0.40 or newer, and the gallery needs ffmpeg.
+
+Open an image with mpv and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys.
 
 ```sh
 lum mpv install            # safe to repeat; `--dry-run` shows what it would do

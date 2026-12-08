@@ -1,6 +1,6 @@
 # mpv Subcommand
 
-`lum mpv` sets up mpv's config folder: uosc and thumbfast from their upstream repositories, and a few settings in mpv's own files. It does not install mpv itself; that is the package manager's job, and lum says so when `mpv` is not on `PATH`. Linux and macOS only.
+`lum mpv` sets up mpv's config folder: uosc and thumbfast for video, and for images an image mode with nsxiv's keys and a gallery. The scripts come from their upstream repositories; the rest is settings in mpv's own files. It does not install mpv itself; that is the package manager's job, and lum says so when `mpv` is not on `PATH`, or ffmpeg, which the gallery needs. Image mode needs mpv 0.40 or newer. Linux and macOS only.
 
 ## CLI Shape
 
@@ -32,12 +32,65 @@ lum mpv config-path
 | --- | --- | --- |
 | `uosc` | `tomasklaen/uosc` | `src/uosc/` as `scripts/uosc/`, and its two fonts in `fonts/` |
 | `thumbfast` | `po5/thumbfast` | `thumbfast.lua` as `scripts/thumbfast.lua` |
+| `gallery-view` | `occivink/mpv-gallery-view` | `scripts/playlist-view.lua` and `script-modules/gallery.lua` as they are, and `scripts/gallery-thumbgen.lua` four times, as `scripts/gallery-thumbgen-1.lua` to `-4.lua`: each copy makes thumbnails beside the others |
+| `image-viewer` | `occivink/mpv-image-viewer` | `scripts/status-line.lua` only; mpv does the rest itself |
+
+A file can be mapped more than once, to several paths.
 
 Scripts follow the newest commit of the repository's default branch, not its releases (ADR-0039). lum resolves that commit through the GitHub API (`/commits/HEAD`), downloads GitHub's archive of exactly that commit, and unpacks only the files the script maps. Links and paths that are not plain names are ignored, and an archive that lacks something the script maps fails with its name, which is how a file moved upstream shows up. Nothing is written to the config folder before everything was fetched: the files are staged in a hidden folder inside it, then renamed into place one by one.
 
 ### Helper
 
 uosc calls a command line helper, ziggy, for subtitle search, downloads and the clipboard. uosc runs without it. Upstream builds it for releases only, so lum takes it from the newest release's `uosc.zip`, on its own schedule: the commit and the helper's release are tracked apart. The Linux helper is for x86-64 only, and lum installs none on other CPUs. The macOS helper is for Intel and runs on Apple silicon under Rosetta.
+
+## Image Mode
+
+mpv shows videos, songs and images from one config folder (ADR-0040). Four profiles in `mpv.conf` switch it into image mode when a file shows as an image, a still that is not a song's cover art or an animated GIF, WebP or PNG, and back out for a video or a song:
+
+- `[image]` shows an image at its own size, fitted to the window when it is bigger (`video-unscaled=downscale-big`), recentered when it gets smaller than the window, in a window that keeps its size, with the next file read ahead. The status line is on, and uosc's timeline and playback controls are off. The screen may sleep.
+- `[image-bindings]` and `[non-image]` turn the `image` section of `input.conf` on and off through `input-commands`. The section is turned on with `allow-vo-dragging`, without which mpv starts no window drag over it. `user-data/lum/image` remembers which mode mpv is in through the moment between two files, when there is no track for a profile to look at.
+- `[image-animation]` loops an animation instead of moving on.
+
+Opening a file puts the others of its kind in its folder in the playlist (`autocreate-playlist=same`, mpv's own, in place of the `autoload.lua` script), and the folders in it after them, which open when the playlist reaches them; a `.cbz` or `.zip` opens as its pages. An image stays until the next is asked for (`image-display-duration=inf`), and each file starts unzoomed, centered, upright and unflipped (`reset-on-next-file`). These three are global, so videos get them too: opening a video lists the folder's videos, as uosc's autoload already went through them.
+
+### Keys
+
+The `image` section of `input.conf` has nsxiv's image mode keys. It is on only in image mode, so videos keep mpv's and uosc's keys. `q` quits and `f` toggles fullscreen as in nsxiv, with mpv's own bindings.
+
+| Keys | Does |
+| --- | --- |
+| `n` `Space` / `p` `Backspace` | next / previous image |
+| `]` / `[` | ten images forward / back |
+| `g` `Home` / `G` `End` | first / last image |
+| `Enter` | the gallery |
+| `D` | drops the image from the playlist, not from the disk |
+| `r` | reloads the image |
+| `b` | the status line: name, position in the playlist, size |
+| `h` `j` `k` `l`, arrows | pan a fifth of the window, through mpv's `positioning` script |
+| `Ctrl` with `h` `j` `k` `l` or the arrows, `PgUp` `PgDn` | pan a whole window |
+| `H` `J` `K` `L` / `z` | to an edge / back to the middle |
+| `+` `-` | zoom in / out |
+| `=` / `w` / `W` / `F` | own size / own size unless bigger than the window / fit the window / fill it |
+| `<` `>` `?` | rotate left, right, half a turn |
+| `\|` `_` | flip horizontally, vertically |
+| `{` `}` / `Ctrl+g` | gamma / reset it |
+| `Ctrl+[` `Ctrl+]`, `(` `)` | brightness, contrast |
+| `a` | sharp pixels instead of smooth scaling |
+| `A` | a checkerboard behind transparency |
+| `s` | slideshow, five seconds an image |
+| `Ctrl+Space` `Ctrl+a` / `Ctrl+n` `Ctrl+p` | play an animation / step a frame forward, back |
+
+`h` `j` `k` `l` and the `Ctrl` page keys press the arrows and `PgUp` `PgDn`, so they move the gallery too, which binds those.
+
+The mouse only drags the window, as with video: its buttons and wheel do nothing in image mode, in the gallery too. Only uosc's window buttons still take a click.
+
+nsxiv has these and image mode does not: counts (`3n`), `e` and `E` to fit the width or the height, `Ctrl-6` back to the last image, the `Ctrl-x` key handler, and marks outside the gallery, with `N` `P` between them.
+
+### Gallery
+
+`Enter` opens the playlist as a grid of thumbnails, mpv-gallery-view's `playlist-view`. Arrows or `h` `j` `k` `l` move, `g` and `G` go to the first and the last, `Enter` opens the selected image and `Esc` closes the grid. `m` marks an image and `D` drops it from the playlist. When mpv quits, it writes the marked files to `mpv_gallery_flagged` in the folder mpv was started in. Thumbnails are square, as nsxiv's, 128, 192 or 256 pixels as the window grows, and cannot be resized with `+` `-` as in nsxiv.
+
+ffmpeg makes the thumbnails, four at a time, into `~/.cache/thumbnails/mpv-gallery`, which lum leaves alone; mpv makes those of pages in an archive. The first look at a big folder is slower than nsxiv's: about a second for a screen of manga pages.
 
 ## What lum Owns
 
@@ -53,11 +106,13 @@ lum owns these keys and leaves every other line alone (ADR-0026, ADR-0027). The 
 
 | File | Keys |
 | --- | --- |
-| `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth |
-| `input.conf` | uosc's bindings: `MBTN_RIGHT` and `menu` open its menu, `>` and `<` go to the next and previous file, `o` opens a file, `p` the playlist, `s` and `a` the subtitle and audio menus, `tab` the progress bar |
+| `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth; `image-display-duration=inf`, `autocreate-playlist=same` and `reset-on-next-file`, and the profiles of image mode |
+| `input.conf` | uosc's bindings: `MBTN_RIGHT` and `menu` open its menu, `>` and `<` go to the next and previous file, `o` opens a file, `p` the playlist, `s` and `a` the subtitle and audio menus, `tab` the progress bar; and the `image` section |
 | `script-opts/uosc.conf` | `autoload=yes`: open the next file of the folder when one ends |
+| `script-opts/playlist_view.conf` | the gallery's keys: `FLAG=m` and `REMOVE=D`, as in nsxiv, and `RANDOM=`, so `r` picks no random image; `mouse_support=no`; `thumbnail_size`, square |
+| `script-opts/status_line.conf` | `enabled=no`: image mode turns the status line on |
 
-The settings editor of `lum apps` (`src/apps/settings.rs`) reads these files through two dialects, described in `src/apps/README.md`. Options before the first `[profile]` of `mpv.conf` are in a section named `""`. A missing option is added after the last of them, never inside a profile, and an option that is in a profile and not before it counts as missing.
+The settings editor of `lum apps` (`src/apps/settings.rs`) reads these files through two dialects, described in `src/apps/README.md`. Options before the first `[profile]` of `mpv.conf` are in a section named `""`. A missing option is added after the last of them, never inside a profile, and an option that is in a profile and not before it counts as missing. A binding of an input section is a line `KEY {section} command`, apart from the key's other bindings: lum owns `h {image}` and leaves the user's `h` alone.
 
 ## Storage
 
@@ -66,4 +121,4 @@ The settings editor of `lum apps` (`src/apps/settings.rs`) reads these files thr
 
 ## Tests
 
-Integration tests in `tests/mpv_cli.rs` run without network access. `LUM_MPV_TEST_ARCHIVE_<NAME>` points at a `.tar.gz` in place of a script's repository, with its checksum standing in for the commit, so a changed file is a new commit; `LUM_MPV_TEST_HELPER_<NAME>` points at a zip in place of the release asset, and its checksum is the version. `MPV_HOME` and the XDG variables keep everything in a temporary folder. The tests set the sources to files that do not exist, so a command that fetches when it should not fails. Unpacking, the archive path rules and both settings dialects have unit tests.
+Integration tests in `tests/mpv_cli.rs` run without network access. `LUM_MPV_TEST_ARCHIVE_<NAME>` points at a `.tar.gz` in place of a script's repository, with its checksum standing in for the commit, so a changed file is a new commit; `LUM_MPV_TEST_HELPER_<NAME>` points at a zip in place of the release asset, and its checksum is the version. `MPV_HOME` and the XDG variables keep everything in a temporary folder. The tests set the sources to files that do not exist, so a command that fetches when it should not fails. Unpacking, the archive path rules and both settings dialects have unit tests. Image mode itself, the profiles switching and the keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` and `XDG_CONFIG_HOME` pointing into it, `lum mpv install` leaves the real setup and lum's record of it alone.
