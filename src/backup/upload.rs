@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail};
+use serde::Deserialize;
 use std::path::Path;
 use ureq::unversioned::multipart::{Form, Part};
 
@@ -10,37 +11,52 @@ use ureq::unversioned::multipart::{Form, Part};
 //
 // Current host (verified 2026-12-09):
 //
-//     https://4d2.sh
-//       - same 0x0-style single-file host software as the retired x0.at
-//       - worked
-//       - NOTE: upload is https://4d2.sh but returned download URLs are on
-//         https://dl.4d2.sh, hence the separate upload/download bases
-//       - keeps the uploaded file name, so codes keep their ".tar.gz" suffix
+//     https://isrv.nl
+//       - upload: POST multipart to https://isrv.nl/ with fields
+//         file=@archive.tar.gz and expires=<hours>; the JSON reply's
+//         `filename` is the direct download URL
+//         (https://isrv.nl/d/<id>/<name>), hence the separate bases
+//       - download: GET that URL serves the bytes directly
 //       - 1024 MiB max
-//       - retention: 31–730 days, shorter for larger files
+//       - retention: `expires` hours, capped by a size-based policy
+//         (8760 requested on a 2.3 MB file yielded ~363 days)
 //
 // Retired:
+//
+//     https://4d2.sh
+//       - the 1024 MiB / 31–730 day host until 2026-12-09
+//       - uploads completed, but downloads from dl.4d2.sh trickled at
+//         ~10 KB/s (measured): the verify re-download after every create
+//         took minutes, and a roms restore would have taken hours
 //
 //     https://x0.at
 //       - the 512 MiB / 3–100 day default until 2026-12-09
 //       - TCP 443 stopped answering, so every upload died on "timeout: connect"
 //
-// Other candidates to keep in mind:
+// Other candidates measured 2026-12-09 and rejected:
 //
-//     https://catbox.moe/user/api.php
-//       curl -F 'reqtype=fileupload' -F 'fileToUpload=@file.tar.gz' https://catbox.moe/user/api.php
-//       - worked, but 200 MB max, and it returns "https://files.catbox.moe/<id>.gz"
-//         (drops the ".tar" part), so switching needs no restore change but
-//         caps what the roms target can hold
-//
-//     https://curl-t.com
-//       - answered 502 when checked, so unusable
-//
-//     https://litterbox.catbox.moe/resources/internals/api.php
-//       - temporary only: 1h / 12h / 24h / 72h
-//       curl -F 'reqtype=fileupload' -F 'time=24h' -F 'fileToUpload=@file.tar.gz' https://litterbox.catbox.moe/resources/internals/api.php
-pub(crate) const BACKUP_UPLOAD_URL: &str = "https://4d2.sh";
-pub(crate) const BACKUP_DOWNLOAD_URL: &str = "https://dl.4d2.sh";
+//     https://catbox.moe/user/api.php (200 MB, permanent)
+//       - download throttled to ~6–18 KB/s, the same trickle as 4d2.sh
+//     https://temp.sh/upload (4 GB)
+//       - fast both ways, but files expire after 3 days and downloading
+//         needs a POST to the file URL (GET returns an HTML page)
+//     https://filebin.net/{bin}/{filename} (binary POST, S3-backed downloads)
+//       - fast downloads, but bins expire 7 days after creation
+//     https://0x0.st
+//       - uploads disabled by the operator; litterbox.catbox.moe throttles
+//         and resets connections like catbox
+pub(crate) const BACKUP_UPLOAD_URL: &str = "https://isrv.nl/";
+pub(crate) const BACKUP_DOWNLOAD_URL: &str = "https://isrv.nl/d";
+
+/// Retention requested at upload, in hours. iSRV caps this by file size.
+const EXPIRES_HOURS: &str = "8760";
+
+#[derive(Deserialize)]
+struct UploadResponse {
+    status: String,
+    // The direct download URL, e.g. https://isrv.nl/d/<id>/<name>.
+    filename: String,
+}
 
 pub(crate) fn upload_archive(archive: &Path) -> Result<String> {
     let file_name = archive
@@ -51,18 +67,22 @@ pub(crate) fn upload_archive(archive: &Path) -> Result<String> {
     let part = Part::file(archive)
         .with_context(|| format!("failed to open archive {}", archive.display()))?
         .file_name(&file_name);
-    let response = crate::github::agent()
+    let response: UploadResponse = crate::github::agent()
         .post(BACKUP_UPLOAD_URL)
-        .send(Form::new().part("file", part))
+        .send(
+            Form::new()
+                .part("file", part)
+                .text("expires", EXPIRES_HOURS),
+        )
         .with_context(|| format!("failed to upload to {BACKUP_UPLOAD_URL}"))?
         .body_mut()
-        .read_to_string()
-        .context("failed to read upload response")?;
+        .read_json()
+        .context("failed to parse upload response")?;
 
-    let url = clean_url(&response);
-    if url.is_empty() {
-        bail!("upload failed: empty response");
+    if response.status != "success" {
+        bail!("upload failed: unexpected status {:?}", response.status);
     }
+    let url = response.filename;
     if !url.starts_with("http://") && !url.starts_with("https://") {
         bail!("upload failed: invalid URL response: {url}");
     }
@@ -74,41 +94,36 @@ pub(crate) fn restore_url(code: &str) -> String {
 }
 
 pub(crate) fn code_from_url(url: &str) -> Result<String> {
-    let path = url::Url::parse(url)
-        .with_context(|| format!("failed to parse upload URL {url}"))?
-        .path()
-        .to_owned();
-    // The code is whatever file name the host returned. Hosts may rename the
-    // upload (catbox returns "archive.tar.gz" as "<id>.gz"), so restore must
-    // reuse it verbatim instead of assuming a ".tar.gz" suffix.
-    Path::new(&path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .map(str::to_owned)
-        .ok_or_else(|| anyhow::anyhow!("upload failed: URL has no file name: {url}"))
-}
-
-fn clean_url(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_ascii_graphic() || *c == ' ')
-        .collect::<String>()
-        .trim()
-        .to_owned()
+    let parsed =
+        url::Url::parse(url).with_context(|| format!("failed to parse upload URL {url}"))?;
+    let segments: Vec<&str> = parsed
+        .path_segments()
+        .map(|segments| segments.collect())
+        .unwrap_or_default();
+    // The code is whatever follows the download base's last segment ("d" in
+    // https://isrv.nl/d/<id>/<name>), so restore can rebuild the download
+    // URL verbatim. A URL without that shape falls back to its file name.
+    let code = match segments.iter().position(|segment| *segment == "d") {
+        Some(index) => segments[index + 1..].join("/"),
+        None => segments.last().copied().unwrap_or_default().to_owned(),
+    };
+    if code.is_empty() {
+        bail!("upload failed: URL has no file name: {url}");
+    }
+    Ok(code)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{code_from_url, restore_url};
 
-    // The code is the exact file name the host returned, so restore must
-    // reconstruct the byte-identical URL regardless of how the host mangled
-    // the uploaded file name (catbox truncates ".tar.gz" to ".gz").
+    // The code is everything after the download base ("/d/"), so restore
+    // must reconstruct the byte-identical URL from "<id>/<file name>".
     #[test]
     fn url_round_trips_through_code() {
         for url in [
-            "https://dl.4d2.sh/GwNbyJYupbIQ.tar.gz", // 4d2.sh: keeps the suffix
-            "https://dl.4d2.sh/jtPb.gz",             // host dropping the ".tar" part
-            "https://dl.4d2.sh/Q9zc",                // host stripping the suffix entirely
+            "https://isrv.nl/d/qa6ghZ5y/bio-backup-Ab12.tar.gz",
+            "https://isrv.nl/d/qa6ghZ5y", // short-URL form: id only
         ] {
             let code = code_from_url(url).expect(url);
             assert_eq!(restore_url(&code), url);
@@ -117,11 +132,15 @@ mod tests {
 
     #[test]
     fn restore_urls_point_at_the_download_host() {
-        assert_eq!(restore_url("Ab12.tar.gz"), "https://dl.4d2.sh/Ab12.tar.gz");
+        assert_eq!(
+            restore_url("qa6ghZ5y/bio-backup-Ab12.tar.gz"),
+            "https://isrv.nl/d/qa6ghZ5y/bio-backup-Ab12.tar.gz"
+        );
     }
 
     #[test]
     fn code_from_url_rejects_url_without_file_name() {
-        assert!(code_from_url("https://dl.4d2.sh/").is_err());
+        assert!(code_from_url("https://isrv.nl/d/").is_err());
+        assert!(code_from_url("https://isrv.nl/").is_err());
     }
 }
