@@ -85,6 +85,16 @@ pub(crate) const SCRIPTS: &[Script] = &[
         repo: "mpv-image-viewer",
         files: &[("scripts/status-line.lua", "scripts/status-line.lua")],
     },
+    // Skips sponsored segments of YouTube videos; its requests go through Python 3.
+    Script {
+        name: "sponsorblock",
+        owner: "po5",
+        repo: "mpv_sponsorblock",
+        files: &[
+            ("sponsorblock.lua", "scripts/sponsorblock.lua"),
+            ("sponsorblock_shared/", "scripts/sponsorblock_shared/"),
+        ],
+    },
 ];
 
 /// The files lum keeps settings in, each with the keys it owns.
@@ -124,6 +134,11 @@ static MPV_CONF: SettingsSpec = SettingsSpec {
         setting("keepaspect-window", "no"),
         // Keeps uosc smooth while video plays.
         setting("video-sync", "display-resample"),
+        // Streams: a larger read-ahead and seek-back cache than mpv's 150 and 50 MiB, at
+        // most 1440p from YouTube.
+        setting("demuxer-max-bytes", "300MiB"),
+        setting("demuxer-max-back-bytes", "100MiB"),
+        setting("ytdl-format", "bv*[height<=?1440]+ba/b[height<=?1440]/b"),
         // An image stays until the next is asked for.
         setting("image-display-duration", "inf"),
         // Opening a file lists the others of its kind in its folder: images or videos.

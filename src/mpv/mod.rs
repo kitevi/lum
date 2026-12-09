@@ -85,6 +85,9 @@ fn install_cmd(force: bool, dry_run: bool) -> Result<()> {
     if which::which("ffmpeg").is_err() {
         println!("Note: ffmpeg is not on PATH; the gallery needs it to make thumbnails.");
     }
+    if which::which("python3").is_err() {
+        println!("Note: python3 is not on PATH; sponsorblock needs it to skip segments.");
+    }
     Ok(())
 }
 

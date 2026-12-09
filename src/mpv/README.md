@@ -1,6 +1,6 @@
 # mpv Subcommand
 
-`lum mpv` sets up mpv's config folder: uosc and thumbfast for video, and for images an image mode with nsxiv's keys and a gallery. The scripts come from their upstream repositories; the rest is settings in mpv's own files. It does not install mpv itself; that is the package manager's job, and lum says so when `mpv` is not on `PATH`, or ffmpeg, which the gallery needs. Image mode needs mpv 0.40 or newer. Linux and macOS only.
+`lum mpv` sets up mpv's config folder: uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. The scripts come from their upstream repositories; the rest is settings in mpv's own files. It does not install mpv itself; that is the package manager's job, and lum says so when `mpv` is not on `PATH`, or ffmpeg, which the gallery needs, or `python3`, which SponsorBlock needs. Image mode needs mpv 0.40 or newer. Linux and macOS only.
 
 ## CLI Shape
 
@@ -34,8 +34,11 @@ lum mpv config-path
 | `thumbfast` | `po5/thumbfast` | `thumbfast.lua` as `scripts/thumbfast.lua` |
 | `gallery-view` | `occivink/mpv-gallery-view` | `scripts/playlist-view.lua` and `script-modules/gallery.lua` as they are, and `scripts/gallery-thumbgen.lua` four times, as `scripts/gallery-thumbgen-1.lua` to `-4.lua`: each copy makes thumbnails beside the others |
 | `image-viewer` | `occivink/mpv-image-viewer` | `scripts/status-line.lua` only; mpv does the rest itself |
+| `sponsorblock` | `po5/mpv_sponsorblock` | `sponsorblock.lua` and `sponsorblock_shared/` as they are, in `scripts/` |
 
 A file can be mapped more than once, to several paths.
+
+SponsorBlock keeps its own defaults (ADR-0043): it skips sponsor segments and marks intros, outros, self-promotion and the like as chapters. It binds `g` `G` to submit a segment and `h` `H` to vote on one, which image mode's section covers while an image shows; `script-opts/sponsorblock.conf` is the user's.
 
 uosc comes without its helper, ziggy, which upstream builds for releases only (ADR-0041): searching subtitles from uosc's menu needs it, and uosc's clipboard falls back to it where mpv has no clipboard of its own.
 
@@ -104,7 +107,7 @@ lum owns these keys and leaves every other line alone (ADR-0026, ADR-0027). The 
 
 | File | Keys |
 | --- | --- |
-| `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth; `image-display-duration=inf`, `autocreate-playlist=same` and `reset-on-next-file`, and the profiles of image mode |
+| `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth; `demuxer-max-bytes=300MiB` and `demuxer-max-back-bytes=100MiB`, a stream cache twice mpv's 150 and 50 MiB, filled only as a stream plays; `ytdl-format=bv*[height<=?1440]+ba/b[height<=?1440]/b`, YouTube at most 1440p; `image-display-duration=inf`, `autocreate-playlist=same` and `reset-on-next-file`, and the profiles of image mode |
 | `input.conf` | uosc's bindings: `MBTN_RIGHT` and `menu` open its menu, `>` and `<` go to the next and previous file, `o` opens a file, `p` the playlist, `s` and `a` the subtitle and audio menus, `tab` the progress bar; and the `image` section |
 | `script-opts/playlist_view.conf` | the gallery's keys: `FLAG=m` and `REMOVE=D`, as in nsxiv, and `RANDOM=`, so `r` picks no random image; `mouse_support=no`; `thumbnail_size`, square |
 | `script-opts/status_line.conf` | `enabled=no`: image mode turns the status line on |

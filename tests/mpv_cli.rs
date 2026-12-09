@@ -44,10 +44,18 @@ const IMAGE_VIEWER: &[(&str, &str)] = &[
     ("scripts/minimap.lua", "-- not taken"),
 ];
 
+const SPONSORBLOCK: &[(&str, &str)] = &[
+    ("sponsorblock.lua", "-- sponsorblock"),
+    ("sponsorblock_shared/main.lua", "-- shared"),
+    ("sponsorblock_shared/sponsorblock.py", "# python"),
+    ("README.md", "readme"),
+];
+
 /// The scripts whose upstream the tests do not change, with their archives.
-const OTHER_SCRIPTS: [(&str, &[(&str, &str)]); 2] = [
+const OTHER_SCRIPTS: [(&str, &[(&str, &str)]); 3] = [
     ("GALLERY_VIEW", GALLERY_VIEW),
     ("IMAGE_VIEWER", IMAGE_VIEWER),
+    ("SPONSORBLOCK", SPONSORBLOCK),
 ];
 
 fn mpv_dir(home: &TempDir) -> PathBuf {
@@ -163,7 +171,7 @@ fn install_sets_up_scripts_fonts_and_settings() {
         .stdout(contains("Installed thumbfast"))
         .stdout(contains("Installed gallery-view"))
         .stdout(contains("Installed image-viewer"))
-        .stdout(contains("Set 24 settings"))
+        .stdout(contains("Set 27 settings"))
         .stdout(contains("Set 86 settings"))
         .stdout(contains("Set 1 setting in"))
         .stdout(contains("Set 5 settings"));
@@ -181,6 +189,11 @@ fn install_sets_up_scripts_fonts_and_settings() {
     }
     assert!(!exists(&home, "scripts/gallery-thumbgen.lua"));
     assert_eq!(read(&home, "scripts/status-line.lua"), "-- status line");
+    assert_eq!(read(&home, "scripts/sponsorblock.lua"), "-- sponsorblock");
+    assert_eq!(
+        read(&home, "scripts/sponsorblock_shared/sponsorblock.py"),
+        "# python"
+    );
     assert!(!exists(&home, "README.md"), "only what a script takes");
     assert!(!exists(&home, "scripts/contact-sheet.lua"));
     assert!(!exists(&home, "scripts/minimap.lua"));
@@ -237,7 +250,7 @@ fn install_sets_up_scripts_fonts_and_settings() {
 /// The options lum keeps before the first profile of `mpv.conf`, after the user's own.
 fn global_options() -> String {
     format!(
-        "osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=panscan,video-align-x,video-align-y,video-rotate,vf\n"
+        "osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\ndemuxer-max-bytes=300MiB\ndemuxer-max-back-bytes=100MiB\nytdl-format=bv*[height<=?1440]+ba/b[height<=?1440]/b\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=panscan,video-align-x,video-align-y,video-rotate,vf\n"
     )
 }
 
@@ -422,7 +435,7 @@ fn a_dry_run_changes_nothing() {
         .success()
         .stdout(contains("uosc: would install"))
         .stdout(contains("thumbfast: would install"))
-        .stdout(contains("mpv.conf: would set 24 settings"))
+        .stdout(contains("mpv.conf: would set 27 settings"))
         .stdout(contains("border: (unset) -> no"));
     assert!(!mpv_dir(&home).exists(), "no folder, no file");
     assert!(!home.path().join("config/lum/mpv-state.json").exists());
@@ -496,7 +509,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
         "{report}"
     );
     assert!(
-        report.contains("mpv.conf:          24 to apply"),
+        report.contains("mpv.conf:          27 to apply"),
         "{report}"
     );
     assert!(report.contains("  border: (unset) -> no"), "{report}");
@@ -532,7 +545,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
         "{report}"
     );
     assert!(
-        report.contains("mpv.conf:          24 to apply"),
+        report.contains("mpv.conf:          27 to apply"),
         "{report}"
     );
     assert!(report.contains("  border: yes -> no"), "{report}");
