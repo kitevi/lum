@@ -6,41 +6,41 @@ use ureq::unversioned::multipart::{Form, Part};
 // upload/restore flow:
 //  1. upload via multipart form field: file=@archive.tar.gz
 //  2. return a direct URL to the uploaded file
-//  3. allow restore by reconstructing: <download-base>/<code>.tar.gz
+//  3. allow restore by reconstructing: <download-base>/<code>
 //
-// Current default (verified 2026-03-29):
+// Current host (verified 2026-12-09):
+//
+//     https://4d2.sh
+//       - same 0x0-style single-file host software as the retired x0.at
+//       - worked
+//       - NOTE: upload is https://4d2.sh but returned download URLs are on
+//         https://dl.4d2.sh, hence the separate upload/download bases
+//       - keeps the uploaded file name, so codes keep their ".tar.gz" suffix
+//       - 1024 MiB max
+//       - retention: 31–730 days, shorter for larger files
+//
+// Retired:
 //
 //     https://x0.at
-//       - closest match to 0x0-style hosts
-//       - worked
-//       - 512 MiB max
-//       - retention: 3–100 days
+//       - the 512 MiB / 3–100 day default until 2026-12-09
+//       - TCP 443 stopped answering, so every upload died on "timeout: connect"
 //
 // Other candidates to keep in mind:
 //
-//     https://4d2.sh
-//       - worked
-//       - 1024 MiB max
-//       - retention: 31–730 days
-//       - NOTE: upload is https://4d2.sh but returned download URLs are on
-//         https://dl.4d2.sh, so switching requires separate upload/download bases
-//
-//     https://curl-t.com
-//       - worked
-//       - curl-first UX
-//       - site says files are stored forever
-//       - NOTE: returned URLs include /<token>/<filename>, so switching requires
-//         different code extraction + restore URL construction
-//
-// Works, but needs code changes:
-//
 //     https://catbox.moe/user/api.php
 //       curl -F 'reqtype=fileupload' -F 'fileToUpload=@file.tar.gz' https://catbox.moe/user/api.php
+//       - worked, but 200 MB max, and it returns "https://files.catbox.moe/<id>.gz"
+//         (drops the ".tar" part), so switching needs no restore change but
+//         caps what the roms target can hold
+//
+//     https://curl-t.com
+//       - answered 502 when checked, so unusable
 //
 //     https://litterbox.catbox.moe/resources/internals/api.php
 //       - temporary only: 1h / 12h / 24h / 72h
 //       curl -F 'reqtype=fileupload' -F 'time=24h' -F 'fileToUpload=@file.tar.gz' https://litterbox.catbox.moe/resources/internals/api.php
-pub(crate) const BACKUP_SERVICE_URL: &str = "https://x0.at";
+pub(crate) const BACKUP_UPLOAD_URL: &str = "https://4d2.sh";
+pub(crate) const BACKUP_DOWNLOAD_URL: &str = "https://dl.4d2.sh";
 
 pub(crate) fn upload_archive(archive: &Path) -> Result<String> {
     let file_name = archive
@@ -52,9 +52,9 @@ pub(crate) fn upload_archive(archive: &Path) -> Result<String> {
         .with_context(|| format!("failed to open archive {}", archive.display()))?
         .file_name(&file_name);
     let response = crate::github::agent()
-        .post(BACKUP_SERVICE_URL)
+        .post(BACKUP_UPLOAD_URL)
         .send(Form::new().part("file", part))
-        .context("failed to upload")?
+        .with_context(|| format!("failed to upload to {BACKUP_UPLOAD_URL}"))?
         .body_mut()
         .read_to_string()
         .context("failed to read upload response")?;
@@ -70,7 +70,7 @@ pub(crate) fn upload_archive(archive: &Path) -> Result<String> {
 }
 
 pub(crate) fn restore_url(code: &str) -> String {
-    format!("{BACKUP_SERVICE_URL}/{code}")
+    format!("{BACKUP_DOWNLOAD_URL}/{code}")
 }
 
 pub(crate) fn code_from_url(url: &str) -> Result<String> {
@@ -79,7 +79,7 @@ pub(crate) fn code_from_url(url: &str) -> Result<String> {
         .path()
         .to_owned();
     // The code is whatever file name the host returned. Hosts may rename the
-    // upload (x0.at truncates "archive.tar.gz" to "<id>.gz"), so restore must
+    // upload (catbox returns "archive.tar.gz" as "<id>.gz"), so restore must
     // reuse it verbatim instead of assuming a ".tar.gz" suffix.
     Path::new(&path)
         .file_name()
@@ -102,13 +102,13 @@ mod tests {
 
     // The code is the exact file name the host returned, so restore must
     // reconstruct the byte-identical URL regardless of how the host mangled
-    // the uploaded file name (x0.at truncates ".tar.gz" to ".gz").
+    // the uploaded file name (catbox truncates ".tar.gz" to ".gz").
     #[test]
     fn url_round_trips_through_code() {
         for url in [
-            "https://x0.at/jtPb.gz",     // x0.at: drops the ".tar" part
-            "https://x0.at/Ab12.tar.gz", // host preserving the full suffix
-            "https://x0.at/Q9zc",        // host stripping the suffix entirely
+            "https://dl.4d2.sh/GwNbyJYupbIQ.tar.gz", // 4d2.sh: keeps the suffix
+            "https://dl.4d2.sh/jtPb.gz",             // host dropping the ".tar" part
+            "https://dl.4d2.sh/Q9zc",                // host stripping the suffix entirely
         ] {
             let code = code_from_url(url).expect(url);
             assert_eq!(restore_url(&code), url);
@@ -116,7 +116,12 @@ mod tests {
     }
 
     #[test]
+    fn restore_urls_point_at_the_download_host() {
+        assert_eq!(restore_url("Ab12.tar.gz"), "https://dl.4d2.sh/Ab12.tar.gz");
+    }
+
+    #[test]
     fn code_from_url_rejects_url_without_file_name() {
-        assert!(code_from_url("https://x0.at/").is_err());
+        assert!(code_from_url("https://dl.4d2.sh/").is_err());
     }
 }
