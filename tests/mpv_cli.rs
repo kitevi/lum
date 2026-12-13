@@ -13,6 +13,10 @@ const HWDEC: &str = if cfg!(target_os = "macos") {
     "vaapi"
 };
 
+/// Linux gets mpv's resize band, with uosc's controls kept out of it.
+const RESIZE_BAND: bool = cfg!(target_os = "linux");
+const MPV_CONF_KEYS: usize = if RESIZE_BAND { 28 } else { 27 };
+
 const UOSC_1: &[(&str, &str)] = &[
     ("src/uosc/main.lua", "-- uosc 1"),
     ("src/uosc/lib/old.lua", "-- old"),
@@ -171,7 +175,7 @@ fn install_sets_up_scripts_fonts_and_settings() {
         .stdout(contains("Installed thumbfast"))
         .stdout(contains("Installed gallery-view"))
         .stdout(contains("Installed image-viewer"))
-        .stdout(contains("Set 27 settings"))
+        .stdout(contains(format!("Set {MPV_CONF_KEYS} settings")))
         .stdout(contains("Set 86 settings"))
         .stdout(contains("Set 1 setting in"))
         .stdout(contains("Set 5 settings"));
@@ -232,10 +236,17 @@ fn install_sets_up_scripts_fonts_and_settings() {
         input.ends_with("\nCtrl+p {image} frame-back-step\n"),
         "{input}"
     );
-    assert!(
-        !exists(&home, "script-opts/uosc.conf"),
-        "uosc keeps its defaults"
-    );
+    if RESIZE_BAND {
+        assert_eq!(
+            read(&home, "script-opts/uosc.conf"),
+            "window_border_size=32\nopacity=border=0\n"
+        );
+    } else {
+        assert!(
+            !exists(&home, "script-opts/uosc.conf"),
+            "uosc keeps its defaults"
+        );
+    }
     assert_eq!(
         read(&home, "script-opts/playlist_view.conf"),
         "FLAG=m\nREMOVE=D\nRANDOM=\nmouse_support=no\nthumbnail_size=(ww * wh <= 1366 * 768) and {128, 128} or (ww * wh <= 1920 * 1200) and {192, 192} or {256, 256}\n"
@@ -249,8 +260,13 @@ fn install_sets_up_scripts_fonts_and_settings() {
 
 /// The options lum keeps before the first profile of `mpv.conf`, after the user's own.
 fn global_options() -> String {
+    let band = if RESIZE_BAND {
+        "wayland-edge-pixels-pointer=32\n"
+    } else {
+        ""
+    };
     format!(
-        "osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\ndemuxer-max-bytes=300MiB\ndemuxer-max-back-bytes=100MiB\nytdl-format=bv*[height<=?1440]+ba/b[height<=?1440]/b\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=panscan,video-align-x,video-align-y,video-rotate,vf\n"
+        "{band}osd-bar=no\nhwdec={HWDEC}\nkeepaspect-window=no\nvideo-sync=display-resample\ndemuxer-max-bytes=300MiB\ndemuxer-max-back-bytes=100MiB\nytdl-format=bv*[height<=?1440]+ba/b[height<=?1440]/b\nimage-display-duration=inf\nautocreate-playlist=same\nreset-on-next-file=panscan,video-align-x,video-align-y,video-rotate,vf\n"
     )
 }
 
@@ -435,7 +451,9 @@ fn a_dry_run_changes_nothing() {
         .success()
         .stdout(contains("uosc: would install"))
         .stdout(contains("thumbfast: would install"))
-        .stdout(contains("mpv.conf: would set 27 settings"))
+        .stdout(contains(format!(
+            "mpv.conf: would set {MPV_CONF_KEYS} settings"
+        )))
         .stdout(contains("border: (unset) -> no"));
     assert!(!mpv_dir(&home).exists(), "no folder, no file");
     assert!(!home.path().join("config/lum/mpv-state.json").exists());
@@ -509,7 +527,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
         "{report}"
     );
     assert!(
-        report.contains("mpv.conf:          27 to apply"),
+        report.contains(&format!("mpv.conf:          {MPV_CONF_KEYS} to apply")),
         "{report}"
     );
     assert!(report.contains("  border: (unset) -> no"), "{report}");
@@ -545,7 +563,7 @@ fn status_tells_what_is_installed_current_and_drifted() {
         "{report}"
     );
     assert!(
-        report.contains("mpv.conf:          27 to apply"),
+        report.contains(&format!("mpv.conf:          {MPV_CONF_KEYS} to apply")),
         "{report}"
     );
     assert!(report.contains("  border: yes -> no"), "{report}");

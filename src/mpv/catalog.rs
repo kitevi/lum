@@ -98,11 +98,13 @@ pub(crate) const SCRIPTS: &[Script] = &[
 ];
 
 /// The files lum keeps settings in, each with the keys it owns.
-pub(crate) static SETTINGS: [&SettingsSpec; 4] = [
+pub(crate) static SETTINGS: &[&SettingsSpec] = &[
     &MPV_CONF,
     &INPUT_CONF,
     &PLAYLIST_VIEW_CONF,
     &STATUS_LINE_CONF,
+    #[cfg(target_os = "linux")]
+    &UOSC_CONF,
 ];
 
 /// Hardware decoding through what each OS offers: VAAPI on Linux, VideoToolbox on macOS.
@@ -111,6 +113,10 @@ const HWDEC: &str = if cfg!(target_os = "macos") {
 } else {
     "vaapi"
 };
+
+/// How far in from the window's edge a press resizes it under Wayland, in pixels.
+#[cfg(target_os = "linux")]
+const RESIZE_BAND: &str = "32";
 
 /// Whether the file shows as an image: a still that is not a song's cover, or an animated
 /// GIF, WebP or PNG, which mpv plays as video. Between files, when there is no track, it
@@ -128,6 +134,8 @@ static MPV_CONF: SettingsSpec = SettingsSpec {
     values: &[
         // uosc draws its own title bar and border.
         setting("border", "no"),
+        #[cfg(target_os = "linux")]
+        setting("wayland-edge-pixels-pointer", RESIZE_BAND),
         setting("osd-bar", "no"),
         setting("hwdec", HWDEC),
         // Let the window manager decide the size; mpv letterboxes inside it.
@@ -349,6 +357,17 @@ static STATUS_LINE_CONF: SettingsSpec = SettingsSpec {
     values: &[setting("enabled", "no")],
 };
 
+#[cfg(target_os = "linux")]
+static UOSC_CONF: SettingsSpec = SettingsSpec {
+    file: uosc_conf,
+    dialect: Dialect::MpvConf,
+    // Its controls start past the resize band, behind a border that draws nothing.
+    values: &[
+        setting("window_border_size", RESIZE_BAND),
+        setting("opacity", "border=0"),
+    ],
+};
+
 /// An option before the first profile of `mpv.conf`, or a binding of no input section.
 const fn setting(key: &'static str, value: &'static str) -> Setting {
     profile("", key, value)
@@ -382,4 +401,9 @@ fn playlist_view_conf(dir: &Path) -> Result<PathBuf> {
 
 fn status_line_conf(dir: &Path) -> Result<PathBuf> {
     Ok(dir.join("script-opts").join("status_line.conf"))
+}
+
+#[cfg(target_os = "linux")]
+fn uosc_conf(dir: &Path) -> Result<PathBuf> {
+    Ok(dir.join("script-opts").join("uosc.conf"))
 }

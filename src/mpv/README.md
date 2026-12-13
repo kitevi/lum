@@ -93,6 +93,10 @@ nsxiv has these and image mode does not: counts (`3n`), `e` and `E` to fit the w
 
 ffmpeg makes the thumbnails, four at a time, into `~/.cache/thumbnails/mpv-gallery`, which lum leaves alone; mpv makes those of pages in an archive. The first look at a big folder is slower than nsxiv's: about a second for a screen of manga pages.
 
+## Resizing
+
+lum turns the border off, so nothing outside the window takes a press. Under Wayland, mpv resizes from a band inside the window instead: a left press within 32 pixels of an edge resizes it, and any other press moves it (ADR-0044). The band is 16 pixels by default, and uosc's timeline and window buttons covered it where they reach an edge, so lum widens it and starts uosc's controls past it, behind a border that draws nothing. Fullscreen and maximized windows have neither, and mpv shows no resize cursor before the press. Under X11 the band does nothing while uosc's controls stay in from the edge. macOS has no band: its window resizes from the system's own thin edge, like any other, and lum writes neither setting there.
+
 ## What lum Owns
 
 `mpv-state.json` in lum's config folder lists, per script, the commit and every file lum put in the config folder. An update replaces exactly those files, deletes the ones upstream dropped (and folders that leaves empty), and touches nothing else. A file lum did not install blocks the install unless it is byte for byte what lum would write, so lum takes over an existing setup without `--force` only when the files are the same. An edit to a file lum installed is lost on the next update that changes it.
@@ -107,10 +111,11 @@ lum owns these keys and leaves every other line alone (ADR-0026, ADR-0027). The 
 
 | File | Keys |
 | --- | --- |
-| `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth; `demuxer-max-bytes=300MiB` and `demuxer-max-back-bytes=100MiB`, a stream cache twice mpv's 150 and 50 MiB, filled only as a stream plays; `ytdl-format=bv*[height<=?1440]+ba/b[height<=?1440]/b`, YouTube at most 1440p; `image-display-duration=inf`, `autocreate-playlist=same` and `reset-on-next-file`, and the profiles of image mode |
+| `mpv.conf` | `border=no` and `osd-bar=no`, since uosc draws its own title bar and controls; `wayland-edge-pixels-pointer=32` on Linux, the resize band; `hwdec` (`vaapi` on Linux, `videotoolbox` on macOS); `keepaspect-window=no`, so the window manager decides the size and mpv letterboxes in it; `video-sync=display-resample`, which keeps uosc smooth; `demuxer-max-bytes=300MiB` and `demuxer-max-back-bytes=100MiB`, a stream cache twice mpv's 150 and 50 MiB, filled only as a stream plays; `ytdl-format=bv*[height<=?1440]+ba/b[height<=?1440]/b`, YouTube at most 1440p; `image-display-duration=inf`, `autocreate-playlist=same` and `reset-on-next-file`, and the profiles of image mode |
 | `input.conf` | uosc's bindings: `MBTN_RIGHT` and `menu` open its menu, `>` and `<` go to the next and previous file, `o` opens a file, `p` the playlist, `s` and `a` the subtitle and audio menus, `tab` the progress bar; and the `image` section |
 | `script-opts/playlist_view.conf` | the gallery's keys: `FLAG=m` and `REMOVE=D`, as in nsxiv, and `RANDOM=`, so `r` picks no random image; `mouse_support=no`; `thumbnail_size`, square |
 | `script-opts/status_line.conf` | `enabled=no`: image mode turns the status line on |
+| `script-opts/uosc.conf` | on Linux only, `window_border_size=32` and `opacity=border=0`, which keep uosc's controls out of the resize band |
 
 The settings editor of `lum apps` (`src/apps/settings.rs`) reads these files through two dialects, described in `src/apps/README.md`. Options before the first `[profile]` of `mpv.conf` are in a section named `""`. A missing option is added after the last of them, never inside a profile, and an option that is in a profile and not before it counts as missing. A binding of an input section is a line `KEY {section} command`, apart from the key's other bindings: lum owns `h {image}` and leaves the user's `h` alone.
 

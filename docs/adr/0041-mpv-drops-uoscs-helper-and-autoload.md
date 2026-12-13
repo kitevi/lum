@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the helper of ADR-0039, and builds on ADR-0040.
+Accepted. Supersedes the helper of ADR-0039, and builds on ADR-0040. Its **No uosc options** point is amended by ADR-0044.
 
 ## Context
 
