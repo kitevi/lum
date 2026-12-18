@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 
 [build-dependencies]
-jiff = "0.2.43"
+jiff = "1.1.1"
 
 
 [workspace]
@@ -13,43 +13,43 @@ members = [".", "xtask"]
 resolver = "3"
 
 [dependencies]
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 directories = "6.0.0"
 dunce = "1.0.5"
-ureq = { version = "~3.5.2", default-features = false, features = ["rustls", "json", "multipart"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+ureq = { version = "~3.6.0", default-features = false, features = ["rustls", "json", "multipart"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 semver = "1.0.28"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 flate2 = "1.1.11"
-tar = "0.4.46"
-lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz"] }
-zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
+tar = "0.4.47"
+lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "xz"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 tempfile = "3.27.0"
-tracing = "0.1.44"
-tracing-appender = "0.2.5"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = "0.1.45"
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 volumecontrol = "0.1.4"
-which = "8.0.6"
-ignore = "0.4.34"
-jiff = { version = "0.2.43", features = ["serde"] }
-globset = "0.4.21"
+which = "8.0.7"
+ignore = "0.4.35"
+jiff = "1.1.1"
+globset = "0.4.22"
 notify-rust = "4.19.0"
 # The radio tray. The `ksni` backend is StatusNotifierItem over D-Bus, so Linux needs no GTK; the
 # default backend would make every lum command require libgtk-3 just to start (see ADR-0022).
-tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
+tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
 # Lets the tray kill the ffplay that the supervisor is blocked waiting on.
 shared_child = "1.1.2"
-sysinfo = { version = "0.40.3", default-features = false, features = ["system", "network"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system", "network"] }
 fastrand = "2.5.0"
 rayon = "1.12.0"
 secrecy = { version = "0.10.3", features = ["serde"] }
-url = "2.5.8"
-usage-rs = { version = "7.3.0", features = ["completions"] }
-gix-credentials = { version = "0.42.1", default-features = false }
-gix-error = "0.5.2"
+url = "2.5.9"
+usage-rs = { version = "7.6.1", features = ["completions"] }
+gix-credentials = { version = "0.43.0", default-features = false }
+gix-error = "0.5.3"
 # `lum apps` unpacks mGBA's Windows build; same maintainer and lzma-rust2 as above.
-sevenz-rust2 = { version = "0.25.0", default-features = false, features = ["util"] }
+sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["util"] }
 # `lum apps` unpacks AppImages instead of mounting them, so they run without FUSE.
 # Upstream AppImages are gzip-compressed SquashFS (see ADR-0025).
 backhand = { version = "0.25.5", default-features = false, features = ["gzip"] }
@@ -75,7 +75,7 @@ objc2-color-sync = { version = "0.3", default-features = false, features = ["std
 # `lum display srgb` asks before it changes a monitor's color profile.
 inquire = { version = "0.9", default-features = false, features = ["crossterm"] }
 # `lum display on` writes the display override file.
-plist = "1.10.4"
+plist = "1.10.5"
 # `lum display` names monitors as System Settings does (NSScreen), which needs the main-thread marker,
 # and the tray asks its menu bar button whether the bar is dark (NSAppearance).
 objc2 = "0.6"
@@ -84,11 +84,11 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
-usage-parser = { package = "usage-lib", version = "7.3.0" }
+usage-parser = { package = "usage-lib", version = "7.6.1" }
 predicates = "3.1.4"
 tempfile = "3.27.0"
 # Builds 7z fixtures for the `lum apps` unpacking tests.
-sevenz-rust2 = { version = "0.25.0", default-features = false, features = ["util", "compress"] }
+sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["util", "compress"] }
 
 [profile.release]
 opt-level = "z"

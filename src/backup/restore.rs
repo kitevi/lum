@@ -52,7 +52,7 @@ pub(crate) fn restore_backup(target: BackupTarget, code: &str) -> Result<()> {
         let backup_path = home.join(format!(
             "{}{}",
             target.backup_prefix,
-            jiff::Zoned::now().strftime("%Y%m%d-%H%M%S")
+            jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S")
         ));
         std::fs::rename(&target_path, &backup_path).with_context(|| {
             format!(
@@ -137,5 +137,7 @@ fn cleanup_old_backups(home: &Path, backup_prefix: &str, keep_count: usize) -> R
 }
 
 fn timestamp() -> String {
-    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M").to_string()
+    jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
 }

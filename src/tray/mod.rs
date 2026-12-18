@@ -498,9 +498,9 @@ pub(crate) fn host(
 
     let (tx, rx) = mpsc::channel();
     let menu_events = tx.clone();
-    MenuEvent::set_event_handler(Some(move |event| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let _ = menu_events.send(Msg::Menu(event));
-    }));
+    })));
 
     // Playback first: the tray is an extra and must never delay or gate it.
     let worker = spawn_worker(work, move || {
@@ -526,9 +526,9 @@ pub(crate) fn host(
 #[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn host_status(watch: impl FnMut() -> Option<Shown>) -> Result<()> {
     let (tx, rx) = std::sync::mpsc::channel();
-    MenuEvent::set_event_handler(Some(move |event| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let _ = tx.send(Msg::Menu(event));
-    }));
+    })));
     serve(None, &rx, |_| false, watch);
     Ok(())
 }
@@ -625,9 +625,9 @@ mod native {
         watch: impl FnMut() -> Option<Shown>,
     ) -> bool {
         let menu_proxy = event_loop.create_proxy();
-        MenuEvent::set_event_handler(Some(move |event| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
             let _ = menu_proxy.send_event(Msg::Menu(event));
-        }));
+        })));
         let mut app = App {
             radio,
             on_request,

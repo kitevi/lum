@@ -259,7 +259,9 @@ fn begin(platform: &dyn Platform, requested: Option<&str>) -> Result<Option<Shap
     let mut record = ShapingRecord {
         iface: iface.name.clone(),
         mac: iface.mac.clone(),
-        started: jiff::Zoned::now().strftime("%Y-%m-%d %H:%M").to_string(),
+        started: jiff::ZonedDateTime::now()
+            .strftime("%Y-%m-%d %H:%M")
+            .to_string(),
         pf_token: None,
     };
     // Saved before anything changes, so `off` can clean up a partial switch.

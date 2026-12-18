@@ -16,6 +16,8 @@ All HTTP goes through `crate::github`: one agent (`lum/<version>` user agent, 30
 
 ureq's `gzip` feature stays off: transparent decoding would decompress a `.tar.gz` served with `Content-Encoding: gzip`, breaking backup verification.
 
+TLS is rustls on AWS-LC, through ureq's `rustls` feature, which builds AWS-LC since ureq 3.6. rustls deprecated its *ring* provider in 0.23.48 because *ring* has no post-quantum key exchange, so staying on *ring* would mean lum calling a deprecated provider itself. AWS-LC adds hybrid post-quantum key exchange and about 0.75 MB to the release binary, and it is a C library built from source. On x86-64 Windows that build needs NASM unless it uses AWS-LC's prebuilt NASM objects, so `.cargo/config.toml` sets `AWS_LC_SYS_PREBUILT_NASM`; an installed NASM is still used first.
+
 The backup upload uses `ureq::unversioned::multipart`, which ureq exempts from semver. Pin ureq's minor version when upgrading and re-check the upload if that module changes.
 
 ## Consequences

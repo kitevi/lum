@@ -102,5 +102,7 @@ fn upload_target(target: target::BackupTarget) -> Result<()> {
 }
 
 fn timestamp() -> String {
-    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M").to_string()
+    jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
 }
