@@ -10,11 +10,11 @@ mod github;
 mod gitlab;
 mod logging;
 mod mpv;
-mod net;
 mod paths;
 mod private_file;
 mod radio;
 mod repos;
+mod shaping;
 mod tools;
 mod tray;
 mod vol;
@@ -40,7 +40,7 @@ fn main() {
     }
 
     if let Err(error) = run(cli) {
-        // Not `eprintln!`, which panics when stderr is gone: `lum net on`
+        // Not `eprintln!`, which panics when stderr is gone: `lum shaping on`
         // can outlive the terminal it was started from.
         let _ = writeln!(io::stderr(), "{error:#}");
         tracing::error!(error = ?error, "command failed");
@@ -68,7 +68,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Fonts { command } => fonts::run(command),
         Commands::Mpv { command } => mpv::run(command),
         Commands::Vol { command } => vol::run(command),
-        Commands::Net { command } => net::run(command),
+        Commands::Shaping { command } => shaping::run(command),
         Commands::Display { command } => display::run(command),
         Commands::StatusTray => tray::status::run(),
     }

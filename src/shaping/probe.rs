@@ -1,4 +1,4 @@
-//! `lum net test`: latency idle and while downloading (bufferbloat), and the
+//! `lum shaping test`: latency idle and while downloading (bufferbloat), and the
 //! receive errors the interface counts meanwhile.
 
 use std::{
@@ -92,7 +92,7 @@ pub(super) fn run(platform: &dyn Platform, requested: Option<&str>, seconds: u64
         let added = loaded - idle;
         let level = bufferbloat(added);
         let hint = if level != "low" && !shaping {
-            " `lum net on` shapes downloads to keep it low."
+            " `lum shaping on` shapes downloads to keep it low."
         } else {
             ""
         };
@@ -167,7 +167,7 @@ fn download_until(url: &str, deadline: Instant) -> u64 {
     let mut reader = match request.call() {
         Ok(response) => response.into_body().into_reader(),
         Err(error) => {
-            tracing::warn!(url, error = %error, "net: load download failed");
+            tracing::warn!(url, error = %error, "shaping: load download failed");
             return 0;
         }
     };
@@ -180,7 +180,7 @@ fn download_until(url: &str, deadline: Instant) -> u64 {
             // Reading into the deadline is how a download normally ends.
             Err(_) if Instant::now() >= deadline => break,
             Err(error) => {
-                tracing::warn!(url, error = %error, "net: load download stopped");
+                tracing::warn!(url, error = %error, "shaping: load download stopped");
                 break;
             }
         }

@@ -82,9 +82,9 @@ impl Platform for Linux {
     }
 }
 
-/// `/sys/class/net`, or the fake one in `$LUM_NET_SYSFS` that tests use.
+/// `/sys/class/net`, or the fake one in `$LUM_SHAPING_SYSFS` that tests use.
 fn sysfs() -> PathBuf {
-    std::env::var_os("LUM_NET_SYSFS").map_or_else(|| PathBuf::from(SYSFS), PathBuf::from)
+    std::env::var_os("LUM_SHAPING_SYSFS").map_or_else(|| PathBuf::from(SYSFS), PathBuf::from)
 }
 
 /// Redirects everything `iface` receives through the IFB device, whose

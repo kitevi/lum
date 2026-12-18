@@ -13,7 +13,8 @@ use anyhow::{Context, Result, ensure};
 /// Asks for the sudo password up front, once, instead of in the middle of a
 /// switch. Later commands reuse sudo's cached credentials.
 pub(super) fn authenticate() -> Result<()> {
-    which::which("sudo").context("sudo not found; lum net needs it to change network settings")?;
+    which::which("sudo")
+        .context("sudo not found; lum shaping needs it to change network settings")?;
     let status = Command::new("sudo")
         .arg("-v")
         .status()
@@ -29,7 +30,7 @@ pub(super) fn run(args: &[&str]) -> Result<String> {
 
 /// Runs `args` as root with `input` on stdin.
 pub(super) fn run_with_input(args: &[&str], input: Option<&str>) -> Result<String> {
-    tracing::info!(command = ?args, "net: running as root");
+    tracing::info!(command = ?args, "shaping: running as root");
     let mut child = Command::new("sudo")
         .args(args)
         .stdin(if input.is_some() {
@@ -62,7 +63,7 @@ pub(super) fn run_with_input(args: &[&str], input: Option<&str>) -> Result<Strin
 /// For cleanup steps whose target may already be gone: failures are logged.
 pub(super) fn run_quiet(args: &[&str]) {
     if let Err(error) = run(args) {
-        tracing::info!(error = %error, "net: cleanup step had nothing to do");
+        tracing::info!(error = %error, "shaping: cleanup step had nothing to do");
     }
 }
 

@@ -1,4 +1,4 @@
-//! The status tray: while `lum display off` is in force (macOS) or `lum net on` is in force,
+//! The status tray: while `lum display off` is in force (macOS) or `lum shaping on` is in force,
 //! a tray icon with a line for each (ADR-0022, ADR-0033). The command that switches starts
 //! it in a process of its own, and it leaves once neither is in force. While a station is
 //! loaded, the station's tray shows the lines instead and this one hides.
@@ -55,8 +55,8 @@ impl Sources {
     fn read(&mut self) -> (Option<Vec<String>>, Option<String>) {
         let display = self.display.get(crate::display::off_lines);
         // Looking for the record is cheap; what the system says about it is not, on macOS.
-        let shaping = if crate::net::shaping_recorded() {
-            self.shaping.get(crate::net::tray_line)
+        let shaping = if crate::shaping::shaping_recorded() {
+            self.shaping.get(crate::shaping::tray_line)
         } else {
             self.shaping.forget();
             None
@@ -102,7 +102,7 @@ pub(crate) fn show() {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        // A process group of its own, so that Ctrl+C in the terminal that ran `lum net on`
+        // A process group of its own, so that Ctrl+C in the terminal that ran `lum shaping on`
         // does not take the icon down while shaping is still on.
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut tray, 0);
@@ -160,7 +160,7 @@ pub(crate) fn run() -> Result<()> {
         })
     });
     drop(lock);
-    // A `lum display off` or `lum net on` that ran while this tray was leaving saw it still
+    // A `lum display off` or `lum shaping on` that ran while this tray was leaving saw it still
     // up and started none, but it had switched first, so it reads as in force here.
     if idle {
         sources.forget();

@@ -1,5 +1,5 @@
 //! lum's tray icon: the radio's controls while a station is loaded, and the
-//! status lines: the monitors `lum display` has HiDPI off on, and `lum net on`
+//! status lines: the monitors `lum display` has HiDPI off on, and `lum shaping on`
 //! while it is on. A station runner hosts it while a station is loaded;
 //! otherwise the status tray does (ADR-0022, ADR-0033). See `README.md`.
 //!
@@ -43,7 +43,7 @@ pub(crate) struct Radio {
 }
 
 /// What the tray says besides the radio: one inert menu line for each monitor
-/// `lum display` has HiDPI off on, and one while `lum net on` is in force.
+/// `lum display` has HiDPI off on, and one while `lum shaping on` is in force.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct Status {
     pub(crate) display: Vec<String>,
@@ -96,7 +96,7 @@ fn tooltip(station: Option<(&str, bool)>, display: bool, shaping: bool) -> Strin
         }
     });
     let display = display.then(|| "lum display: HiDPI off".to_owned());
-    let shaping = shaping.then(|| "lum net: shaping on".to_owned());
+    let shaping = shaping.then(|| "lum shaping: on".to_owned());
     station
         .into_iter()
         .chain(display)
@@ -749,10 +749,10 @@ mod tests {
             "lum radio: Drone Zone (paused)"
         );
         assert_eq!(tooltip(None, true, false), "lum display: HiDPI off");
-        assert_eq!(tooltip(None, false, true), "lum net: shaping on");
+        assert_eq!(tooltip(None, false, true), "lum shaping: on");
         assert_eq!(
             tooltip(playing, true, true),
-            "lum radio: Drone Zone\nlum display: HiDPI off\nlum net: shaping on"
+            "lum radio: Drone Zone\nlum display: HiDPI off\nlum shaping: on"
         );
     }
 

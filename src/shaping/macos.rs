@@ -69,7 +69,7 @@ impl Platform for MacOs {
         let enabled = root::run(&["pfctl", "-E"])?;
         let token = iface::pf_token(&enabled);
         if token.is_none() {
-            tracing::warn!(output = %enabled, "net: pfctl -E printed no token");
+            tracing::warn!(output = %enabled, "shaping: pfctl -E printed no token");
         }
         Ok(token)
     }

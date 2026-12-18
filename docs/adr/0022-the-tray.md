@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Reverses the "no paused state" part of ADR-0010 and builds on the runner of ADR-0014. ADR-0033 adds net shaping to the status tray and a lit screen to its icon.
+Accepted. Reverses the "no paused state" part of ADR-0010 and builds on the runner of ADR-0014. ADR-0033 adds shaping to the status tray and a lit screen to its icon.
 
 ## Context
 
@@ -14,14 +14,14 @@ Options considered:
 
 - A separate tray daemon: a second program to start, find and clean up, plus an IPC protocol that ADR-0002 declined to own.
 - tray-icon's default Linux backend (GTK 3 and libappindicator): the binary would hard-link GTK and about 70 shared libraries, so every lum command would refuse to start on a Linux machine without GTK 3, and CI would need GTK development packages.
-- The station runner hosting the tray, with a small process of its own, the status tray, for the states no station owns: `lum display off` and, since ADR-0033, `lum net on`.
+- The station runner hosting the tray, with a small process of its own, the status tray, for the states no station owns: `lum display off` and, since ADR-0033, `lum shaping on`.
 
 ## Decision
 
 **Hosts**
 
 - While a station is loaded, its runner hosts the tray. Its main thread owns the tray and every menu object, because macOS requires it; the supervisor runs on a worker thread that starts first, so the tray never delays playback. They share only an in-process `Playback` handle: the pause flag and the running ffplay.
-- Otherwise the status tray hosts it, the hidden `__status_tray` command. `lum display off` starts it on macOS and `lum net on` on Linux and macOS (ADR-0033), in a process group of its own so that the terminal that started it cannot take it down. A lock file keeps it to one. It hides while a station is loaded and exits once HiDPI is back on everywhere and shaping is off, however that happened, so like a runner it lives exactly as long as the state it shows.
+- Otherwise the status tray hosts it, the hidden `__status_tray` command. `lum display off` starts it on macOS and `lum shaping on` on Linux and macOS (ADR-0033), in a process group of its own so that the terminal that started it cannot take it down. A lock file keeps it to one. It hides while a station is loaded and exits once HiDPI is back on everywhere and shaping is off, however that happened, so like a runner it lives exactly as long as the state it shows.
 - Nothing passes between the two: every 2 seconds each reads what it shows: the station from `radio-player.json`, and the status lines at most every 10 seconds, since reading every mode of every monitor, or asking `ifconfig` whether shaping is on, is costly for a state that changes a few times a day. A station's tray shows the lines only while the status tray runs, so a monitor merely left at its plain resolution shows nothing.
 - The tray is optional: if it can't be created (no D-Bus session, no tray host, no window server), the runner logs a warning and keeps playing.
 
@@ -53,7 +53,7 @@ Options considered:
 - Resume rejoins the live stream, so ADR-0020's 5s of leading silence returns each time.
 - The icon needs a tray host. Stock GNOME has none without the AppIndicator extension; without a host the icon is invisible and playback is unaffected.
 - A switch removes the icon and shows a new one, because it belongs to a new process. For an instant both runners exist; a station's 5s of leading silence covers it.
-- For up to 2 seconds after a station starts or stops, both icons can show, or the status lines can be missing. A change of state shows within 10 seconds. A status tray that leaves because nothing is in force any more checks once more after releasing its lock and starts a new one if something is, so a `lum display off` or `lum net on` racing its exit still gets an icon. A status tray with shaping off whose monitors are all unplugged stays, hidden, until one returns or the session ends.
+- For up to 2 seconds after a station starts or stops, both icons can show, or the status lines can be missing. A change of state shows within 10 seconds. A status tray that leaves because nothing is in force any more checks once more after releasing its lock and starts a new one if something is, so a `lum display off` or `lum shaping on` racing its exit still gets an icon. A status tray with shaping off whose monitors are all unplugged stays, hidden, until one returns or the session ends.
 - The StatusNotifierItem backend can only mark a hidden icon passive, which a host may ignore, so on Linux a hidden status tray takes its icon down and builds it again when it shows.
 - On macOS, after the menu bar turns light or dark while the radio plays or the screen is lit, the icon can keep the old tint for up to 2 seconds.
 - Display lines exist only on macOS, and shaping's only on Linux and macOS, so on Windows the tray is the radio's alone.

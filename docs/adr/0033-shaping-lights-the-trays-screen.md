@@ -1,12 +1,12 @@
-# Net Shaping Lights The Tray's Screen
+# Shaping Lights The Tray's Screen
 
 ## Status
 
-Accepted. Extends the tray of ADR-0022 to the net shaping of ADR-0024.
+Accepted. Extends the tray of ADR-0022 to the shaping of ADR-0024.
 
 ## Context
 
-ADR-0022's tray shows the states lum leaves running after a command returns: a radio, playing or paused, and a monitor with HiDPI off. `lum net on` (ADR-0024) is another. It holds the wired link at 100 Mb/s until `lum net off` or a reboot, and without a command it returns at once, so nothing on screen says it is still on.
+ADR-0022's tray shows the states lum leaves running after a command returns: a radio, playing or paused, and a monitor with HiDPI off. `lum shaping on` (ADR-0024) is another. It holds the wired link at 100 Mb/s until `lum shaping off` or a reboot, and without a command it returns at once, so nothing on screen says it is still on.
 
 `lum display off` is mostly used for gaming too, so the two usually come together, and a gamer is as likely to forget one as the other. One icon has to say "shaping is on", on any panel at 16 px, without costing the radio's or the display's states anything.
 
@@ -22,8 +22,8 @@ Options considered:
 - **A lit screen is shaping.** The monitor's screen stays hollow for HiDPI off and is filled in blue while shaping is on. Fill against outline is the difference that survives at 16 px. Shaping draws the monitor whether or not HiDPI is off, so with both in force the screen is lit, and the menu and the tooltip, which have a line for each state, say what is on.
 - **Blue is for the lit screen, green stays for "radio playing".** The blue is a mid-tone held to the same 3:1 contrast floor as the other fills. On macOS, where the menu bar tints a template, the menu bar ink draws it in Apple's system blue, as it draws the playing radio in green.
 - **The radio stays as it was:** full size alone, or the badge in the monitor's bottom-right corner with its antenna, never inside the screen. A playing radio's antenna gap cuts into a lit screen as it does into a hollow one.
-- **The display tray becomes the status tray.** The process ADR-0022 made for HiDPI now serves every state that no station owns: `__status_tray` and `status-tray.lock` replace `__display_tray` and `display-tray.lock`. `lum net on` starts it, as `lum display off` does, also when shaping was on already, and it runs on Linux as well as macOS. It exits once HiDPI is back on everywhere and shaping is off, and a station's tray shows its lines while it runs.
-- **Shaping is read as `lum net status` reads it:** the record exists and the system agrees (ADR-0024). The tray only reports it. Switching back needs sudo, and so a terminal, which a tray item cannot give.
+- **The display tray becomes the status tray.** The process ADR-0022 made for HiDPI now serves every state that no station owns: `__status_tray` and `status-tray.lock` replace `__display_tray` and `display-tray.lock`. `lum shaping on` starts it, as `lum display off` does, also when shaping was on already, and it runs on Linux as well as macOS. It exits once HiDPI is back on everywhere and shaping is off, and a station's tray shows its lines while it runs.
+- **Shaping is read as `lum shaping status` reads it:** the record exists and the system agrees (ADR-0024). The tray only reports it. Switching back needs sudo, and so a terminal, which a tray item cannot give.
 
 ## Consequences
 

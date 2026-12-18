@@ -36,7 +36,7 @@ pub enum Commands {
     /// Internal radio station loop runner.
     #[usage(name = "__radio_direct_runner", hide, effect = "write")]
     RadioDirectRunner { code: String },
-    /// Internal status tray, shown while `lum display off` or `lum net on` is in force.
+    /// Internal status tray, shown while `lum display off` or `lum shaping on` is in force.
     #[usage(name = "__status_tray", hide, effect = "read")]
     StatusTray,
     /// Internal Git credential helper.
@@ -99,9 +99,9 @@ pub enum Commands {
         command: VolCommand,
     },
     /// Switch shaping of the wired connection on and off, and test the link. (Linux and macOS)
-    Net {
+    Shaping {
         #[usage(subcommand)]
-        command: NetCommand,
+        command: ShapingCommand,
     },
     /// Turn HiDPI on and off, and set sRGB color, for monitors that aren't Retina. (macOS)
     Display {
@@ -463,7 +463,7 @@ pub enum YtCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum NetCommand {
+pub enum ShapingCommand {
     /// Force 100 Mb/s and shape downloads. Given a command, run it and switch back when it exits.
     #[usage(effect = "write")]
     On {
@@ -738,9 +738,9 @@ mod tests {
     }
 
     #[test]
-    fn parses_net_on_with_a_forwarded_command() {
+    fn parses_shaping_on_with_a_forwarded_command() {
         let cli = parse(&[
-            "net",
+            "shaping",
             "on",
             "--interface",
             "enp0s31f6",
@@ -751,8 +751,8 @@ mod tests {
             "com.nvidia.geforcenow",
         ]);
         match cli.command {
-            Commands::Net {
-                command: NetCommand::On { interface, command },
+            Commands::Shaping {
+                command: ShapingCommand::On { interface, command },
             } => {
                 assert_eq!(interface.as_deref(), Some("enp0s31f6"));
                 assert_eq!(
@@ -760,42 +760,42 @@ mod tests {
                     ["flatpak", "run", "--branch=master", "com.nvidia.geforcenow"]
                 );
             }
-            _ => panic!("expected net on"),
+            _ => panic!("expected shaping on"),
         }
     }
 
     #[test]
-    fn parses_net_on_forwarding_without_a_double_dash() {
-        let cli = parse(&["net", "on", "open", "-W", "-a", "GeForce NOW"]);
+    fn parses_shaping_on_forwarding_without_a_double_dash() {
+        let cli = parse(&["shaping", "on", "open", "-W", "-a", "GeForce NOW"]);
         match cli.command {
-            Commands::Net {
-                command: NetCommand::On { interface, command },
+            Commands::Shaping {
+                command: ShapingCommand::On { interface, command },
             } => {
                 assert_eq!(interface, None);
                 assert_eq!(command, ["open", "-W", "-a", "GeForce NOW"]);
             }
-            _ => panic!("expected net on"),
+            _ => panic!("expected shaping on"),
         }
     }
 
     #[test]
-    fn parses_bare_net_on() {
-        let cli = parse(&["net", "on"]);
+    fn parses_bare_shaping_on() {
+        let cli = parse(&["shaping", "on"]);
         assert!(matches!(
             cli.command,
-            Commands::Net {
-                command: NetCommand::On { interface: None, ref command }
+            Commands::Shaping {
+                command: ShapingCommand::On { interface: None, ref command }
             } if command.is_empty()
         ));
     }
 
     #[test]
-    fn parses_net_test_seconds_with_a_default() {
-        let cli = parse(&["net", "test"]);
+    fn parses_shaping_test_seconds_with_a_default() {
+        let cli = parse(&["shaping", "test"]);
         assert!(matches!(
             cli.command,
-            Commands::Net {
-                command: NetCommand::Test {
+            Commands::Shaping {
+                command: ShapingCommand::Test {
                     interface: None,
                     seconds: InRange(20)
                 }

@@ -1,4 +1,4 @@
-//! `lum net`: switch shaping of the wired connection on and off.
+//! `lum shaping`: switch shaping of the wired connection on and off.
 //!
 //! Shaping forces the link to 100 Mb/s and shapes downloads just under that,
 //! so bursts queue at the computer instead of being dropped upstream, and
@@ -40,7 +40,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use crate::cli::NetCommand;
+use crate::cli::ShapingCommand;
 use iface::Iface;
 use wrap::Trap;
 
@@ -52,22 +52,22 @@ const SHAPED_MBIT: u32 = 90;
 /// How long to wait for the link to come back after a speed change.
 const LINK_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// `LINK_TIMEOUT`, or the milliseconds in `$LUM_NET_LINK_TIMEOUT_MS`, a hook
+/// `LINK_TIMEOUT`, or the milliseconds in `$LUM_SHAPING_LINK_TIMEOUT_MS`, a hook
 /// for tests of a link that never comes back.
 fn link_timeout() -> Duration {
-    std::env::var("LUM_NET_LINK_TIMEOUT_MS")
+    std::env::var("LUM_SHAPING_LINK_TIMEOUT_MS")
         .ok()
         .and_then(|millis| millis.parse().ok())
         .map_or(LINK_TIMEOUT, Duration::from_millis)
 }
 
-pub fn run(command: NetCommand) -> Result<()> {
+pub fn run(command: ShapingCommand) -> Result<()> {
     let platform = platform()?;
     match command {
-        NetCommand::On { interface, command } => on(platform, interface.as_deref(), &command),
-        NetCommand::Off => off(platform),
-        NetCommand::Status => status(platform),
-        NetCommand::Test { interface, seconds } => {
+        ShapingCommand::On { interface, command } => on(platform, interface.as_deref(), &command),
+        ShapingCommand::Off => off(platform),
+        ShapingCommand::Status => status(platform),
+        ShapingCommand::Test { interface, seconds } => {
             probe::run(platform, interface.as_deref(), seconds.0)
         }
     }
@@ -98,11 +98,11 @@ fn platform() -> Result<&'static dyn Platform> {
     } else if cfg!(target_os = "macos") {
         Ok(&macos::MacOs)
     } else {
-        bail!("lum net is only supported on Linux and macOS")
+        bail!("lum shaping is only supported on Linux and macOS")
     }
 }
 
-/// The wired interfaces' names, for completing `--interface`. None where lum net
+/// The wired interfaces' names, for completing `--interface`. None where lum shaping
 /// is unsupported or the interfaces cannot be read.
 pub(crate) fn wired_interfaces() -> Vec<String> {
     platform()
@@ -114,7 +114,7 @@ pub(crate) fn wired_interfaces() -> Vec<String> {
         .collect()
 }
 
-/// What `lum net on` changed, kept in `net-shaping.json` so `lum net off`
+/// What `lum shaping on` changed, kept in `shaping.json` so `lum shaping off`
 /// can undo it even from another terminal or after lum was killed.
 #[derive(Debug, Serialize, Deserialize)]
 struct ShapingRecord {
@@ -151,7 +151,7 @@ fn on(platform: &dyn Platform, requested: Option<&str>, command: &[String]) -> R
         return finish_command(command, wrap::run(command, &trap), trap.fired());
     };
     if command.is_empty() {
-        say!("Run `lum net off` to switch back.");
+        say!("Run `lum shaping off` to switch back.");
         return Ok(());
     }
 
@@ -161,7 +161,7 @@ fn on(platform: &dyn Platform, requested: Option<&str>, command: &[String]) -> R
     };
     say!("Switching shaping off.");
     switch_off(platform, &record)
-        .context("shaping is still on; run `lum net off` to switch back")?;
+        .context("shaping is still on; run `lum shaping off` to switch back")?;
     finish_command(command, outcome, trap.fired())
 }
 
@@ -184,7 +184,7 @@ fn status(platform: &dyn Platform) -> Result<()> {
                 );
             } else {
                 say!(
-                    "Shaping: off (a record for {} from {} is left over; `lum net off` clears it)",
+                    "Shaping: off (a record for {} from {} is left over; `lum shaping off` clears it)",
                     record.iface,
                     record.started
                 );
@@ -239,7 +239,7 @@ fn begin(platform: &dyn Platform, requested: Option<&str>) -> Result<Option<Shap
             if let Some(requested) = requested {
                 ensure!(
                     requested == record.iface,
-                    "shaping is already on for {}; run `lum net off` before using {requested}",
+                    "shaping is already on for {}; run `lum shaping off` before using {requested}",
                     record.iface
                 );
             }
@@ -382,10 +382,10 @@ fn finish_command(
     }
 }
 
-/// Whether `lum net on` has left a record: cheap to find out, unlike [`tray_line`]. Shaping
+/// Whether `lum shaping on` has left a record: cheap to find out, unlike [`tray_line`]. Shaping
 /// may still be off, as after a reboot.
 pub(crate) fn shaping_recorded() -> bool {
-    crate::paths::net_shaping_state_file().is_ok_and(|path| path.exists())
+    crate::paths::shaping_state_file().is_ok_and(|path| path.exists())
 }
 
 /// The status tray's line for shaping, or `None` when it is off, as it is when the record is
@@ -401,7 +401,7 @@ fn shaping_line(record: &ShapingRecord) -> String {
 }
 
 fn load_record() -> Result<Option<ShapingRecord>> {
-    let path = crate::paths::net_shaping_state_file()?;
+    let path = crate::paths::shaping_state_file()?;
     if !path.exists() {
         return Ok(None);
     }
@@ -413,7 +413,7 @@ fn load_record() -> Result<Option<ShapingRecord>> {
 }
 
 fn save_record(record: &ShapingRecord) -> Result<()> {
-    let path = crate::paths::net_shaping_state_file()?;
+    let path = crate::paths::shaping_state_file()?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -422,7 +422,7 @@ fn save_record(record: &ShapingRecord) -> Result<()> {
 }
 
 fn remove_record() -> Result<()> {
-    let path = crate::paths::net_shaping_state_file()?;
+    let path = crate::paths::shaping_state_file()?;
     match fs::remove_file(&path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
             Err(error).with_context(|| format!("failed to remove {}", path.display()))

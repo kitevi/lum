@@ -3,7 +3,7 @@
 //! A little radio while a station is loaded, and a monitor while `lum display` has HiDPI
 //! off. With both, a smaller radio sits over the monitor's bottom-right corner, cut out of
 //! it with a gap the way SF Symbols draws its badges, so it stays one square icon. While
-//! `lum net on` is in force, the monitor's screen is lit: filled in blue, where it is a hole
+//! `lum shaping on` is in force, the monitor's screen is lit: filled in blue, where it is a hole
 //! otherwise, with the radio over it or without. Filled against hollow is a difference that
 //! survives 16 px, which a picture inside the screen would not. Each shape is built from a
 //! few signed-distance shapes on a 16-unit grid (one unit is one pixel at the common 16 px
@@ -44,7 +44,7 @@ const FOLDED_LIFT: f32 = 2.5;
 /// colours in the icon.
 const PLAYING: [u8; 3] = [0x1a, 0x8f, 0x4d];
 const PAUSED: [u8; 3] = [0x78, 0x7f, 0x8b];
-/// The lit screen of `lum net on`. Blue, so that it never reads as the green of a playing radio.
+/// The lit screen of `lum shaping on`. Blue, so that it never reads as the green of a playing radio.
 const LIT: [u8; 3] = [0x3b, 0x7d, 0xdd];
 /// Apple's system green in its accessible variants, for a light and a dark menu bar.
 const MENU_BAR_GREEN: [u8; 3] = [0x24, 0x8a, 0x3d];
@@ -78,14 +78,14 @@ pub(super) struct Look {
     pub(super) radio: Option<bool>,
     /// `lum display` has HiDPI off.
     pub(super) monitor: bool,
-    /// `lum net on` is in force: the monitor is drawn, HiDPI off or not, with its screen lit.
+    /// `lum shaping on` is in force: the monitor is drawn, HiDPI off or not, with its screen lit.
     pub(super) shaping: bool,
 }
 
 /// What covers one sample of the icon.
 enum Hit {
     Monitor,
-    /// The lit screen of `lum net on`.
+    /// The lit screen of `lum shaping on`.
     Screen,
     Radio,
     Rim,

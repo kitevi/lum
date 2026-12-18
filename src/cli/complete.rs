@@ -62,7 +62,7 @@ pub(super) fn mirror_tags<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
 }
 
 pub(super) fn wired_interfaces<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::net::wired_interfaces()
+    crate::shaping::wired_interfaces()
         .into_iter()
         .map(Candidate::new)
         .collect()

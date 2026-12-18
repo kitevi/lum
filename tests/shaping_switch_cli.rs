@@ -1,4 +1,4 @@
-//! `lum net on` and `lum net off` end to end, against a fake `sudo` and
+//! `lum shaping on` and `lum shaping off` end to end, against a fake `sudo` and
 //! `/sys/class/net`: every command lum runs is logged instead of executed, so
 //! nothing on the real machine changes.
 
@@ -18,7 +18,7 @@ use predicates::str::contains;
 use shared_child::{SharedChild, unix::SharedChildExt};
 use tempfile::TempDir;
 
-/// What a `lum net on` on eth0 leaves behind until it is switched off.
+/// What a `lum shaping on` on eth0 leaves behind until it is switched off.
 const RECORD: &str = r#"{"iface":"eth0","mac":"02:00:00:00:00:01","started":"2026-11-12 20:00"}"#;
 
 struct Fake {
@@ -40,8 +40,8 @@ impl Fake {
             r#"echo "sudo $*" >> "$LUM_FAKE_LOG"
 [ -e "$LUM_FAKE_LOG.no-terminal" ] && exit 1
 case "$*" in
-  "ethtool -s eth0 speed 100 "*) echo 100 > "$LUM_NET_SYSFS/eth0/speed" ;;
-  "ethtool -s eth0 autoneg on") echo 1000 > "$LUM_NET_SYSFS/eth0/speed" ;;
+  "ethtool -s eth0 speed 100 "*) echo 100 > "$LUM_SHAPING_SYSFS/eth0/speed" ;;
+  "ethtool -s eth0 autoneg on") echo 1000 > "$LUM_SHAPING_SYSFS/eth0/speed" ;;
 esac"#,
         );
         for tool in ["ethtool", "tc", "ip"] {
@@ -80,7 +80,7 @@ esac"#,
         [
             ("PATH", path.into()),
             ("XDG_STATE_HOME", self.path("state")),
-            ("LUM_NET_SYSFS", self.path("sys")),
+            ("LUM_SHAPING_SYSFS", self.path("sys")),
             ("LUM_FAKE_LOG", self.path("log")),
             // No icon on the desk of whoever runs the tests.
             ("LUM_NO_STATUS_TRAY", "1".into()),
@@ -126,10 +126,10 @@ esac"#,
     }
 
     fn record(&self) -> PathBuf {
-        self.path("state/lum/net-shaping.json")
+        self.path("state/lum/shaping.json")
     }
 
-    /// Leaves `record` behind, as a `lum net on` that never switched back.
+    /// Leaves `record` behind, as a `lum shaping on` that never switched back.
     fn leave_record(&self, record: &str) {
         fs::create_dir_all(self.path("state/lum")).unwrap();
         fs::write(self.record(), record).unwrap();
@@ -188,7 +188,7 @@ fn the_status_tray_leaves_at_once_when_nothing_is_on() {
 fn on_keeps_its_record_when_sudo_refuses_after_the_terminal_is_gone() {
     let fake = Fake::new();
     fake.script("game", "echo game >> \"$LUM_FAKE_LOG\"\nexec sleep 30");
-    let running = fake.start(&["net", "on", "game"], "game");
+    let running = fake.start(&["shaping", "on", "game"], "game");
     fs::write(fake.path("log.no-terminal"), "").unwrap();
     let status = running.lose_the_terminal();
     // An error, because the network could not be switched back, not a panic.
@@ -196,7 +196,7 @@ fn on_keeps_its_record_when_sudo_refuses_after_the_terminal_is_gone() {
 
     let expected = [&SWITCH_ON[..], &["game", "sudo -v"]].concat();
     assert_eq!(fake.log(), expected);
-    // The record still describes the network, for `lum net off`.
+    // The record still describes the network, for `lum shaping off`.
     let record = fs::read_to_string(fake.record()).unwrap();
     assert!(record.contains("eth0"), "{record}");
 }
@@ -206,7 +206,7 @@ fn on_switches_back_after_its_terminal_is_gone() {
     let fake = Fake::new();
     fake.script("game", "echo game >> \"$LUM_FAKE_LOG\"\nexec sleep 30");
     let status = fake
-        .start(&["net", "on", "game"], "game")
+        .start(&["shaping", "on", "game"], "game")
         .lose_the_terminal();
     assert!(status.success(), "{status}");
 
@@ -218,7 +218,7 @@ fn on_switches_back_after_its_terminal_is_gone() {
 #[test]
 fn on_checks_the_command_before_switching() {
     let fake = Fake::new();
-    fake.lum(&["net", "on", "no-such-game"])
+    fake.lum(&["shaping", "on", "no-such-game"])
         .assert()
         .failure()
         .stderr(contains("no-such-game not found"));
@@ -231,8 +231,8 @@ fn on_switches_back_when_the_link_misses_the_forced_speed() {
     let fake = Fake::new();
     // This sudo leaves the link at 1000 Mb/s whatever ethtool is told.
     fake.script("sudo", r#"echo "sudo $*" >> "$LUM_FAKE_LOG""#);
-    fake.lum(&["net", "on"])
-        .env("LUM_NET_LINK_TIMEOUT_MS", "1")
+    fake.lum(&["shaping", "on"])
+        .env("LUM_SHAPING_LINK_TIMEOUT_MS", "1")
         .assert()
         .failure()
         .stderr(contains("eth0 did not reach 100 Mb/s"));
@@ -251,7 +251,7 @@ fn on_undoes_a_half_finished_switch_before_switching_on() {
     fake.set_speed(100);
     fake.leave_record(RECORD);
 
-    fake.lum(&["net", "on"])
+    fake.lum(&["shaping", "on"])
         .assert()
         .success()
         .stdout(contains("Shaping on: eth0 at 100 Mb/s"));
@@ -266,11 +266,11 @@ fn on_refuses_another_interface_while_it_is_on() {
     fs::create_dir_all(fake.path("sys/lumifb0")).unwrap();
     fake.leave_record(RECORD);
 
-    fake.lum(&["net", "on", "--interface", "eth1"])
+    fake.lum(&["shaping", "on", "--interface", "eth1"])
         .assert()
         .failure()
         .stderr(contains("shaping is already on for eth0"));
-    fake.lum(&["net", "on", "--interface", "eth0"])
+    fake.lum(&["shaping", "on", "--interface", "eth0"])
         .assert()
         .success()
         .stdout(contains("Shaping is already on for eth0."));
@@ -283,7 +283,7 @@ fn off_switches_back_on_what_a_killed_session_left_off() {
     fake.set_speed(100);
     fake.leave_record(RECORD);
 
-    fake.lum(&["net", "off"])
+    fake.lum(&["shaping", "off"])
         .assert()
         .success()
         .stdout(contains("Shaping off: eth0 at 1000 Mb/s"));
@@ -308,7 +308,7 @@ fn off_ignores_a_bridge_with_the_same_address() {
     fake.set_speed(100);
     fake.leave_record(RECORD);
 
-    fake.lum(&["net", "off"])
+    fake.lum(&["shaping", "off"])
         .assert()
         .success()
         .stdout(contains("Shaping off: eth0 at 1000 Mb/s"));
@@ -335,7 +335,7 @@ fn iface_completes_with_the_wired_interfaces_only() {
         "--shell",
         "fish",
         "--line",
-        "lum net on --interface ",
+        "lum shaping on --interface ",
     ])
     .assert()
     .success()

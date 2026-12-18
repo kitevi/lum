@@ -1,4 +1,4 @@
-//! Process-level contracts for `lum net` that need neither root nor a network.
+//! Process-level contracts for `lum shaping` that need neither root nor a network.
 
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
@@ -6,17 +6,17 @@ use assert_cmd::Command;
 use predicates::str::contains;
 use tempfile::TempDir;
 
-fn net(state: &TempDir) -> Command {
+fn shaping(state: &TempDir) -> Command {
     let mut cmd = Command::cargo_bin("lum").unwrap();
     cmd.env("XDG_STATE_HOME", state.path());
-    cmd.arg("net");
+    cmd.arg("shaping");
     cmd
 }
 
 #[test]
-fn net_help_lists_its_commands() {
+fn shaping_help_lists_its_commands() {
     let state = TempDir::new().unwrap();
-    net(&state)
+    shaping(&state)
         .arg("--help")
         .assert()
         .success()
@@ -27,9 +27,9 @@ fn net_help_lists_its_commands() {
 }
 
 #[test]
-fn net_on_help_documents_the_forwarded_command() {
+fn shaping_on_help_documents_the_forwarded_command() {
     let state = TempDir::new().unwrap();
-    net(&state)
+    shaping(&state)
         .args(["on", "--help"])
         .assert()
         .success()
@@ -38,9 +38,9 @@ fn net_on_help_documents_the_forwarded_command() {
 }
 
 #[test]
-fn net_off_without_shaping_changes_nothing() {
+fn shaping_off_without_shaping_changes_nothing() {
     let state = TempDir::new().unwrap();
-    net(&state)
+    shaping(&state)
         .arg("off")
         .assert()
         .success()
@@ -48,9 +48,9 @@ fn net_off_without_shaping_changes_nothing() {
 }
 
 #[test]
-fn net_test_rejects_out_of_range_durations() {
+fn shaping_test_rejects_out_of_range_durations() {
     let state = TempDir::new().unwrap();
-    net(&state)
+    shaping(&state)
         .args(["test", "--seconds", "500"])
         .assert()
         .code(2)

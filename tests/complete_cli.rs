@@ -98,7 +98,7 @@ fn other_values_complete_nothing_and_directories_complete_directories() {
         "lum env set openrouter ",
         "lum repos scan -j ",
         "lum vol set ",
-        "lum net test --seconds ",
+        "lum shaping test --seconds ",
     ] {
         complete(&config, line).stdout(is_empty().trim());
     }
