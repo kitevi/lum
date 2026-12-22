@@ -40,7 +40,7 @@ notify-rust = "4.19.0"
 tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
 # Lets the tray kill the ffplay that the supervisor is blocked waiting on.
 shared_child = "1.1.2"
-sysinfo = { version = "0.40.5", default-features = false, features = ["system", "network"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 fastrand = "2.5.0"
 rayon = "1.12.0"
 secrecy = { version = "0.10.3", features = ["serde"] }
@@ -53,11 +53,6 @@ sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["util
 # `lum apps` unpacks AppImages instead of mounting them, so they run without FUSE.
 # Upstream AppImages are gzip-compressed SquashFS (see ADR-0025).
 backhand = { version = "0.25.5", default-features = false, features = ["gzip"] }
-
-# `lum shaping on -- <command>` keeps Ctrl+C, SIGTERM and SIGHUP from killing lum before it switches
-# shaping off. Already in the tree through shared_child; `lum shaping` is Linux and macOS only.
-[target.'cfg(unix)'.dependencies]
-signal-hook = { version = "0.4.6", default-features = false }
 
 # Windows and macOS need a native event loop on the tray's thread; the Linux backend runs its own.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

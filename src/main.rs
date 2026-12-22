@@ -8,19 +8,17 @@ mod fonts;
 mod git_id;
 mod github;
 mod gitlab;
+mod k1;
 mod logging;
 mod mpv;
 mod paths;
 mod private_file;
 mod radio;
 mod repos;
-mod shaping;
 mod tools;
 mod tray;
 mod vol;
 mod yt;
-
-use std::io::{self, Write as _};
 
 use anyhow::Result;
 use cli::{Cli, Commands};
@@ -40,9 +38,7 @@ fn main() {
     }
 
     if let Err(error) = run(cli) {
-        // Not `eprintln!`, which panics when stderr is gone: `lum shaping on`
-        // can outlive the terminal it was started from.
-        let _ = writeln!(io::stderr(), "{error:#}");
+        eprintln!("{error:#}");
         tracing::error!(error = ?error, "command failed");
         std::process::exit(1);
     }
@@ -68,8 +64,9 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Fonts { command } => fonts::run(command),
         Commands::Mpv { command } => mpv::run(command),
         Commands::Vol { command } => vol::run(command),
-        Commands::Shaping { command } => shaping::run(command),
+        Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),
+        #[cfg(target_os = "macos")]
         Commands::StatusTray => tray::status::run(),
     }
 }

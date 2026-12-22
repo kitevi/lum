@@ -121,11 +121,6 @@ pub(crate) fn repos_mirror_watch_state_file() -> Result<PathBuf> {
     state_dir("repos-watch-state.json")
 }
 
-/// What `lum shaping on` changed, so `lum shaping off` can undo exactly that.
-pub(crate) fn shaping_state_file() -> Result<PathBuf> {
-    state_dir("shaping.json")
-}
-
 pub(crate) fn log_dir() -> Result<PathBuf> {
     state_dir("logs")
 }

@@ -31,16 +31,10 @@ pub fn run(command: DisplayCommand) -> Result<()> {
 }
 
 /// A line for each monitor with HiDPI off, for the status tray: none when it is on
-/// everywhere, and `None` when no monitor can be read. Only macOS has any.
+/// everywhere, and `None` when no monitor can be read.
+#[cfg(target_os = "macos")]
 pub(crate) fn off_lines() -> Option<Vec<String>> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::off_lines()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Some(Vec::new())
-    }
+    macos::off_lines()
 }
 
 #[cfg(not(target_os = "macos"))]

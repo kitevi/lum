@@ -275,20 +275,17 @@ lum git-id files
 
 See `src/git_id/README.md` for config shape, plaintext-credential warnings, ownership markers, generated files, and routing behavior.
 
-### Shaping
+### K1 (Linux)
 
-Linux and macOS only. `lum shaping on` forces the wired link to 100 Mb/s and shapes downloads just under that, for game streaming and anything else that suffers on a line whose router drops bursts at gigabit:
+Some Intel network ports damage the packets they receive because of K1, a power saving that puts part of the port to sleep between packets. A download at full speed hardly shows it, but games and calls lose packets. `lum k1` switches K1 off, at every boot too:
 
 ```sh
-lum shaping on -- flatpak run com.nvidia.geforcenow   # Linux: any command; switch back when it exits
-lum shaping on -- open -W -a "GeForce NOW"            # macOS
-lum shaping on                                        # or switch on and off by hand
-lum shaping off
-lum shaping status
-lum shaping test                                      # latency idle and under load, receive errors
+lum k1 status   # K1 now and at boot, and how many packets arrived damaged
+lum k1 off      # off, now and at every boot
+lum k1 on       # back on, and no longer switched off at boot
 ```
 
-Switching asks for your sudo password, so run it from a terminal. The network changes do not persist, so a reboot also switches them back. While shaping is on, a tray icon says so: a monitor with a blue screen. See `src/shaping/README.md`.
+Switching asks for your sudo password, and the link drops for a few seconds. With K1 off the computer uses more power when idle. See `src/k1/README.md`.
 
 ### Display (macOS)
 

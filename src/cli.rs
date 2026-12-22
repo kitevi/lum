@@ -36,7 +36,8 @@ pub enum Commands {
     /// Internal radio station loop runner.
     #[usage(name = "__radio_direct_runner", hide, effect = "write")]
     RadioDirectRunner { code: String },
-    /// Internal status tray, shown while `lum display off` or `lum shaping on` is in force.
+    /// Internal status tray, shown while `lum display off` is in force.
+    #[cfg(target_os = "macos")]
     #[usage(name = "__status_tray", hide, effect = "read")]
     StatusTray,
     /// Internal Git credential helper.
@@ -98,10 +99,10 @@ pub enum Commands {
         #[usage(subcommand)]
         command: VolCommand,
     },
-    /// Switch shaping of the wired connection on and off, and test the link. (Linux and macOS)
-    Shaping {
+    /// Switch K1, a power saving that makes some Intel network ports damage packets. (Linux)
+    K1 {
         #[usage(subcommand)]
-        command: ShapingCommand,
+        command: K1Command,
     },
     /// Turn HiDPI on and off, and set sRGB color, for monitors that aren't Retina. (macOS)
     Display {
@@ -463,37 +464,16 @@ pub enum YtCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum ShapingCommand {
-    /// Force 100 Mb/s and shape downloads. Given a command, run it and switch back when it exits.
-    #[usage(effect = "write")]
-    On {
-        /// Wired interface to use instead of detecting it.
-        #[usage(long, complete = complete::wired_interfaces)]
-        interface: Option<String>,
-        /// Command to run while shaping is on.
-        #[usage(
-            value_name = "COMMAND",
-            double_dash = "automatic",
-            value_hint = usage_rs::ValueHint::CommandWithArguments
-        )]
-        command: Vec<String>,
-    },
-    /// Restore automatic link speed and remove download shaping.
+pub enum K1Command {
+    /// Switch K1 off, now and at every boot. The link drops for a few seconds.
     #[usage(effect = "write")]
     Off,
-    /// Show whether shaping is on, and the wired interfaces.
+    /// Switch K1 back on, and stop switching it off at boot.
+    #[usage(effect = "write")]
+    On,
+    /// Show whether K1 is on, and how many packets arrived damaged since boot.
     #[usage(effect = "read")]
     Status,
-    /// Measure latency idle and under load, and count receive errors.
-    #[usage(effect = "read")]
-    Test {
-        /// Wired interface to use instead of detecting it.
-        #[usage(long, complete = complete::wired_interfaces)]
-        interface: Option<String>,
-        /// Seconds to load the link (5–120).
-        #[usage(long, default = "20", value_hint = usage_rs::ValueHint::Other)]
-        seconds: InRange<5, 120>,
-    },
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
@@ -738,67 +718,12 @@ mod tests {
     }
 
     #[test]
-    fn parses_shaping_on_with_a_forwarded_command() {
-        let cli = parse(&[
-            "shaping",
-            "on",
-            "--interface",
-            "enp0s31f6",
-            "--",
-            "flatpak",
-            "run",
-            "--branch=master",
-            "com.nvidia.geforcenow",
-        ]);
-        match cli.command {
-            Commands::Shaping {
-                command: ShapingCommand::On { interface, command },
-            } => {
-                assert_eq!(interface.as_deref(), Some("enp0s31f6"));
-                assert_eq!(
-                    command,
-                    ["flatpak", "run", "--branch=master", "com.nvidia.geforcenow"]
-                );
-            }
-            _ => panic!("expected shaping on"),
-        }
-    }
-
-    #[test]
-    fn parses_shaping_on_forwarding_without_a_double_dash() {
-        let cli = parse(&["shaping", "on", "open", "-W", "-a", "GeForce NOW"]);
-        match cli.command {
-            Commands::Shaping {
-                command: ShapingCommand::On { interface, command },
-            } => {
-                assert_eq!(interface, None);
-                assert_eq!(command, ["open", "-W", "-a", "GeForce NOW"]);
-            }
-            _ => panic!("expected shaping on"),
-        }
-    }
-
-    #[test]
-    fn parses_bare_shaping_on() {
-        let cli = parse(&["shaping", "on"]);
+    fn parses_k1_off() {
+        let cli = parse(&["k1", "off"]);
         assert!(matches!(
             cli.command,
-            Commands::Shaping {
-                command: ShapingCommand::On { interface: None, ref command }
-            } if command.is_empty()
-        ));
-    }
-
-    #[test]
-    fn parses_shaping_test_seconds_with_a_default() {
-        let cli = parse(&["shaping", "test"]);
-        assert!(matches!(
-            cli.command,
-            Commands::Shaping {
-                command: ShapingCommand::Test {
-                    interface: None,
-                    seconds: InRange(20)
-                }
+            Commands::K1 {
+                command: K1Command::Off
             }
         ));
     }

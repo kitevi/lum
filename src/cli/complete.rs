@@ -60,10 +60,3 @@ pub(super) fn mirror_tags<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
         .collect();
     tags.into_iter().map(Candidate::new).collect()
 }
-
-pub(super) fn wired_interfaces<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::shaping::wired_interfaces()
-        .into_iter()
-        .map(Candidate::new)
-        .collect()
-}

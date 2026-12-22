@@ -1,7 +1,7 @@
-//! The status tray: while `lum display off` is in force (macOS) or `lum shaping on` is in force,
-//! a tray icon with a line for each (ADR-0022, ADR-0033). The command that switches starts
-//! it in a process of its own, and it leaves once neither is in force. While a station is
-//! loaded, the station's tray shows the lines instead and this one hides.
+//! The status tray: while `lum display off` is in force, a tray icon with a line for each
+//! monitor that has HiDPI off (ADR-0022). The command that switches starts it in a process of
+//! its own, and it leaves once HiDPI is back on everywhere. While a station is loaded, the
+//! station's tray shows the lines instead and this one hides.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::process::{Command, Stdio};
@@ -9,11 +9,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use super::{Shown, Status};
+use super::Shown;
 use crate::paths;
 
-/// How often the trays read what the lines say: the modes of every monitor, and whether shaping
-/// mode is still on, which on macOS asks `ifconfig`. Their watch runs every 2 seconds, so a
+/// How often the trays read the modes of every monitor. Their watch runs every 2 seconds, so a
 /// station starting or stopping shows quickly, but reading that often is wasted work for
 /// state that changes a few times a day.
 const READ_EVERY: Duration = Duration::from_secs(10);
@@ -42,34 +41,6 @@ impl<T: Clone> Cached<T> {
     }
 }
 
-/// What the status lines are made of.
-#[derive(Default)]
-struct Sources {
-    display: Cached<Option<Vec<String>>>,
-    shaping: Cached<Option<String>>,
-}
-
-impl Sources {
-    /// The display lines, with None when no monitor can be read, and the shaping line, with
-    /// None when shaping is off.
-    fn read(&mut self) -> (Option<Vec<String>>, Option<String>) {
-        let display = self.display.get(crate::display::off_lines);
-        // Looking for the record is cheap; what the system says about it is not, on macOS.
-        let shaping = if crate::shaping::shaping_recorded() {
-            self.shaping.get(crate::shaping::tray_line)
-        } else {
-            self.shaping.forget();
-            None
-        };
-        (display, shaping)
-    }
-
-    fn forget(&mut self) {
-        self.display.forget();
-        self.shaping.forget();
-    }
-}
-
 /// The status tray holds this file locked while it runs.
 fn lock_file() -> Result<File> {
     let path = paths::state_dir("status-tray.lock")?;
@@ -90,10 +61,9 @@ pub(crate) fn up() -> bool {
     lock_file().is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }
 
-/// Starts the status tray unless it is running already. `$LUM_NO_STATUS_TRAY`, a test hook,
-/// keeps tests of the commands that call this from putting an icon on the desk.
+/// Starts the status tray unless it is running already.
 pub(crate) fn show() {
-    if std::env::var_os("LUM_NO_STATUS_TRAY").is_some() || up() {
+    if up() {
         return;
     }
     let started = std::env::current_exe().and_then(|lum| {
@@ -102,8 +72,8 @@ pub(crate) fn show() {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        // A process group of its own, so that Ctrl+C in the terminal that ran `lum shaping on`
-        // does not take the icon down while shaping is still on.
+        // A process group of its own, so that Ctrl+C in the terminal that ran `lum display off`
+        // does not take the icon down while HiDPI is still off.
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut tray, 0);
         tray.spawn()
@@ -114,24 +84,20 @@ pub(crate) fn show() {
 }
 
 /// The status lines for a station's tray: the status tray's while it is up, which is while
-/// something is in force, and none otherwise.
-pub(crate) fn watch() -> impl FnMut() -> Status {
-    let mut sources = Sources::default();
+/// HiDPI is off somewhere, and none otherwise.
+pub(crate) fn watch() -> impl FnMut() -> Vec<String> {
+    let mut lines = Cached::default();
     move || {
         if !up() {
             // Read afresh once a status tray starts.
-            sources.forget();
-            return Status::default();
+            lines.forget();
+            return Vec::new();
         }
-        let (display, shaping) = sources.read();
-        Status {
-            display: display.unwrap_or_default(),
-            shaping,
-        }
+        lines.get(crate::display::off_lines).unwrap_or_default()
     }
 }
 
-/// Runs the status tray until HiDPI is back on everywhere and shaping is off.
+/// Runs the status tray until HiDPI is back on everywhere.
 pub(crate) fn run() -> Result<()> {
     let lock = lock_file()?;
     match lock.try_lock() {
@@ -142,32 +108,26 @@ pub(crate) fn run() -> Result<()> {
             return Err(error).context("could not lock the status tray");
         }
     }
-    let mut sources = Sources::default();
+    let mut cached = Cached::default();
     let mut idle = false;
     let hosted = super::host_status(|| {
-        let (display, shaping) = sources.read();
-        if shaping.is_none() && display.as_ref().is_some_and(Vec::is_empty) {
+        // None when no monitor can be read, which says nothing about HiDPI.
+        let lines = cached.get(crate::display::off_lines);
+        if lines.as_ref().is_some_and(Vec::is_empty) {
             idle = true;
             return None;
         }
-        let status = Status {
-            display: display.unwrap_or_default(),
-            shaping,
-        };
+        let lines = lines.unwrap_or_default();
         Some(Shown {
-            visible: !status.is_empty() && !crate::radio::station_loaded(),
-            status,
+            visible: !lines.is_empty() && !crate::radio::station_loaded(),
+            lines,
         })
     });
     drop(lock);
-    // A `lum display off` or `lum shaping on` that ran while this tray was leaving saw it still
-    // up and started none, but it had switched first, so it reads as in force here.
-    if idle {
-        sources.forget();
-        let (display, shaping) = sources.read();
-        if shaping.is_some() || display.is_some_and(|lines| !lines.is_empty()) {
-            show();
-        }
+    // A `lum display off` that ran while this tray was leaving saw it still up and started
+    // none, but it had switched first, so it reads as in force here.
+    if idle && crate::display::off_lines().is_some_and(|lines| !lines.is_empty()) {
+        show();
     }
     hosted
 }
