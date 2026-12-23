@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf, time::SystemTime};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use super::catalog::{CATALOG, ToolSpec};
+use super::catalog::{ToolSpec, tools};
 use super::platform::installed_filename;
 use super::version::probe_version;
 
@@ -41,10 +41,11 @@ pub(crate) struct LocalStatus {
 }
 
 impl LocalStatus {
+    /// The version on disk: the one the tool reports, else the one lum installed.
     pub fn effective_version(&self) -> Option<&str> {
         self.runtime_version
             .as_deref()
-            .or(self.stored_version.as_deref())
+            .or(self.stored_version.as_deref().filter(|_| self.exists))
     }
 
     pub fn installed_at(&self) -> Result<Option<SystemTime>> {
@@ -55,8 +56,7 @@ impl LocalStatus {
     }
 
     fn spec_name(&self) -> Result<String> {
-        CATALOG
-            .iter()
+        tools()
             .find(|s| tool_path(s).ok().as_ref() == Some(&self.path))
             .map(|s| s.name.to_owned())
             .context("failed to identify tool status")
@@ -121,6 +121,11 @@ pub(crate) fn bin_dir() -> Result<PathBuf> {
 
 pub(crate) fn tool_path(spec: &ToolSpec) -> Result<PathBuf> {
     Ok(bin_dir()?.join(installed_filename(spec.binary)))
+}
+
+/// The folder of a tool lum keeps whole.
+pub(crate) fn tool_folder(spec: &ToolSpec) -> Result<PathBuf> {
+    Ok(crate::paths::tools_dir()?.join(spec.name))
 }
 
 fn state_path() -> Result<PathBuf> {

@@ -143,7 +143,7 @@ pub(crate) fn install_app(
 /// Move `new` to `target`. An existing install moves to `previous` first, and
 /// the `keep` entries its program wrote there move into the new install. If
 /// anything fails, they move back and the previous install returns.
-fn replace(new: &Path, target: &Path, previous: &Path, keep: &[&str]) -> Result<()> {
+pub(crate) fn replace(new: &Path, target: &Path, previous: &Path, keep: &[&str]) -> Result<()> {
     let had_previous = fs::symlink_metadata(target).is_ok();
     if had_previous {
         fs::rename(target, previous)
@@ -187,7 +187,7 @@ fn carry_over<'a>(
 }
 
 /// Remove a file, symlink or folder; a missing one is fine.
-fn remove_path(path: &Path) -> Result<()> {
+pub(crate) fn remove_path(path: &Path) -> Result<()> {
     let removed = match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
         Ok(_) => fs::remove_file(path),

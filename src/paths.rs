@@ -52,6 +52,11 @@ pub(crate) fn bin_dir() -> Result<PathBuf> {
     data_dir("bin")
 }
 
+/// Folders of the tools lum keeps whole. The bin directory links into them.
+pub(crate) fn tools_dir() -> Result<PathBuf> {
+    data_dir("tools")
+}
+
 pub(crate) fn env_state_file() -> Result<PathBuf> {
     config_file("env-state.json")
 }

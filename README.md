@@ -172,7 +172,33 @@ With the shell setup above, `lum env set` and `lum env unset` update the current
 
 ## Managed tools
 
-`lum tools` installs curated developer tools into lum's managed binary directory. The tool catalog is currently empty, so there is nothing to install yet. If you ran `lum env init` from your shell startup file, that directory is automatically on your `PATH`.
+`lum tools` installs developer tools from their GitHub releases into lum's managed binary directory. If you ran `lum env init` from your shell startup file, that directory is automatically on your `PATH`.
+
+Available tools:
+
+| Tool | Description | Runs on |
+| --- | --- | --- |
+| `blood` | Compiler for [Blood](https://blood-lang.org), a systems programming language in early pre-alpha | Linux on x86-64 and arm64, macOS 15 or newer on Apple Silicon |
+
+Common commands:
+
+```sh
+lum tools list
+lum tools install blood
+lum tools status blood        # installed and latest version
+lum tools update blood
+lum tools sync                # install missing tools, update outdated ones
+lum tools sync --dry-run
+lum tools uninstall blood
+```
+
+Notes:
+
+- A tool shows up only on the systems it is built for, so on Windows the list is empty.
+- lum installs Blood's prebuilt release, a 125 MB download that takes 240 MB on disk. On x86-64 it needs a CPU with AVX2: Intel Haswell, AMD Zen or newer.
+- Blood compiles your programs with Clang 16 or newer, which has to be on the system. On Linux, `blood run` and `blood test` need lld too, because GNU ld cannot link their debug builds ([blood#59](https://github.com/anomalyco/blood/issues/59)); on Arch, `sudo pacman -S clang lld`. On macOS, install the Xcode Command Line Tools.
+- Update Blood with lum: `blood update` refuses a copy that its own installer did not put there. If a project pins another compiler version, Blood downloads that one itself, into `~/.blood`.
+- Blood brings its own documentation for coding agents, most of which have never seen the language. `blood guide` is a short introduction, `blood guide std` covers the standard library and `blood guide list` shows every topic. The agent skill for the installed version is in `~/.local/share/lum/tools/blood/share/skill`, or `~/Library/Application Support/dev.ppowo.lum/tools/blood/share/skill` on macOS.
 
 ## Desktop apps
 

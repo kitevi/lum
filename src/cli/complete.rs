@@ -16,8 +16,7 @@ pub(super) fn stations<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
 }
 
 pub(super) fn tools<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::tools::catalog::CATALOG
-        .iter()
+    crate::tools::catalog::tools()
         .map(|tool| Candidate::described(tool.name, tool.description))
         .collect()
 }

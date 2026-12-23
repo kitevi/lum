@@ -4,14 +4,17 @@ use std::{
     time::SystemTime,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use ignore::WalkBuilder;
 use lzma_rust2::XzReader;
 
 use super::catalog::ToolSpec;
 use super::platform::{ArchiveType, Artifact};
-use super::state::{ArtifactState, ToolState, bin_dir, load_state, save_state, tool_path};
+use super::state::{
+    ArtifactState, ToolState, bin_dir, load_state, save_state, tool_folder, tool_path,
+};
+use crate::apps::install::{remove_path, replace};
 use crate::artifact;
 
 pub(crate) fn install_artifact(
@@ -47,8 +50,13 @@ pub(crate) fn install_artifact(
             spec.name, artifact.release_tag, artifact.asset_name
         ),
     )?;
-    let source = materialize_binary(&download, temp_dir.path(), artifact)?;
-    artifact::install_executable(&source, &target)?;
+    if spec.keep_folder {
+        let program = install_folder(spec, &download, artifact)?;
+        artifact::link_executable(&program, &target)?;
+    } else {
+        let source = materialize_binary(&download, temp_dir.path(), artifact)?;
+        artifact::install_executable(&source, &target)?;
+    }
 
     let now = SystemTime::now();
     let installed_at = preserve_installed_at
@@ -72,7 +80,30 @@ pub(crate) fn install_artifact(
     Ok(stored.tools.remove(spec.name).unwrap())
 }
 
-/// Removes a managed tool's binary, if it is still there, and forgets the tool.
+/// Unpacks the whole archive into the tool's own folder and returns the program in it.
+/// A previous folder stays in place until the new one is complete.
+fn install_folder(spec: &ToolSpec, download: &Path, artifact: &Artifact) -> Result<PathBuf> {
+    let root = crate::paths::tools_dir()?;
+    fs::create_dir_all(&root)?;
+    // Unpack beside the folder, so moving it into place is a rename.
+    let staging = tempfile::Builder::new()
+        .prefix(".lum-staging-")
+        .tempdir_in(&root)?;
+    let unpacked = staging.path().join(spec.name);
+    fs::create_dir(&unpacked)?;
+    extract_archive(download, &unpacked, artifact.archive_type)?;
+    ensure!(
+        unpacked.join(&artifact.binary_path).is_file(),
+        "{} is not in {}",
+        artifact.binary_path,
+        artifact.asset_name
+    );
+    let folder = tool_folder(spec)?;
+    replace(&unpacked, &folder, &staging.path().join("previous"), &[])?;
+    Ok(folder.join(&artifact.binary_path))
+}
+
+/// Removes a managed tool's binary and folder, if they are still there, and forgets the tool.
 pub(crate) fn uninstall(spec: &ToolSpec) -> Result<()> {
     let mut stored = load_state()?;
     if let Some(tool) = stored.tools.remove(spec.name) {
@@ -83,6 +114,7 @@ pub(crate) fn uninstall(spec: &ToolSpec) -> Result<()> {
             }
             _ => {}
         }
+        remove_path(&tool_folder(spec)?)?;
     }
     save_state(&stored)
 }

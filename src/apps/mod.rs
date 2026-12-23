@@ -1,5 +1,5 @@
 pub(crate) mod catalog;
-mod install;
+pub(crate) mod install;
 mod launcher;
 mod package;
 pub(crate) mod settings;

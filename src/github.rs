@@ -15,6 +15,14 @@ pub(crate) struct GitHubRelease {
 pub(crate) struct GitHubAsset {
     pub name: String,
     pub browser_download_url: String,
+    digest: Option<String>,
+}
+
+impl GitHubAsset {
+    /// The SHA-256 GitHub computed when the asset was uploaded; older assets have none.
+    pub(crate) fn sha256(&self) -> Option<&str> {
+        self.digest.as_deref()?.strip_prefix("sha256:")
+    }
 }
 
 /// Shared HTTP agent: connection and read-stall timeouts, no cap on total

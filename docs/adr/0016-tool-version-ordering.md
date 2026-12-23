@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The managed tool catalog is empty now: `scc` and `universal-ctags`, the entries that made this decision, were removed. The ordering stays for whatever is added next.
+Accepted. `scc` and `universal-ctags`, the entries that made this decision, were removed. The ordering now serves `blood`, whose tags are SemVer.
 
 ## Context
 

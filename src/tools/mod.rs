@@ -26,7 +26,7 @@ fn list() -> Result<()> {
         "{:<18} {:<12} {:<14} {:<10} DESCRIPTION",
         "TOOL", "BINARY", "STATE", "VERSION"
     );
-    for tool in catalog::CATALOG {
+    for tool in catalog::tools() {
         let status = state::local_status(tool)?;
         let label = if status.managed && status.exists {
             "installed"
@@ -95,6 +95,7 @@ fn install_cmd(tool: &str, force: bool) -> Result<()> {
         installed.installed_version,
         installed.path.display()
     );
+    print_note(spec);
     Ok(())
 }
 
@@ -132,8 +133,17 @@ fn sync_cmd(dry_run: bool) -> Result<()> {
     let mut installed = 0;
     let mut updated = 0;
     let mut up_to_date = 0;
-    for spec in catalog::CATALOG {
+    for spec in catalog::tools() {
         let status = state::local_status(spec)?;
+        if status.exists && !status.managed {
+            println!(
+                "• {}: unmanaged at {}; rerun `lum tools install {} --force` to take over",
+                spec.name,
+                status.path.display(),
+                spec.name
+            );
+            continue;
+        }
         let artifact = resolve_latest(spec)?;
         match status.effective_version() {
             None if dry_run => println!("• {}: would install {}", spec.name, artifact.version),
@@ -142,6 +152,7 @@ fn sync_cmd(dry_run: bool) -> Result<()> {
                 std::io::Write::flush(&mut std::io::stdout())?;
                 install::install_artifact(spec, &artifact, None)?;
                 println!("done");
+                print_note(spec);
                 installed += 1;
             }
             Some(current)
@@ -185,22 +196,29 @@ fn uninstall_cmd(tool: &str) -> Result<()> {
 
 fn resolve_latest(spec: &catalog::ToolSpec) -> Result<platform::Artifact> {
     if let Ok(path) = std::env::var(catalog::test_artifact_env(spec)) {
+        let asset_name = Path::new(&path)
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         return Ok(platform::Artifact {
             version: "test".into(),
             release_tag: "test".into(),
-            asset_name: Path::new(&path)
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
+            archive_type: platform::detect_archive_type(&asset_name),
+            asset_name,
             download_url: path,
-            archive_type: platform::ArchiveType::Binary,
             binary_path: platform::installed_filename(spec.binary),
             checksum_sha256: None,
         });
     }
     let release = crate::github::latest_release(spec.owner, spec.repo)?;
     platform::artifact_for_release(spec, &release)
+}
+
+fn print_note(spec: &catalog::ToolSpec) {
+    if let Some(note) = spec.build().and_then(|build| build.note) {
+        println!("Note: {note}");
+    }
 }
 
 fn yes_no(value: bool) -> &'static str {

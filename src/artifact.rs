@@ -21,6 +21,21 @@ fn persist_executable(temp: NamedTempFile, target: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Make `link` a symlink to `program`, replacing the file or link that is there.
+pub(crate) fn link_executable(program: &Path, link: &Path) -> Result<()> {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+
+    let temp = tempfile::Builder::new()
+        .make_in(link.parent().unwrap_or(Path::new(".")), |path| {
+            symlink(program, path)
+        })?;
+    temp.persist(link).map_err(|error| error.error)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
