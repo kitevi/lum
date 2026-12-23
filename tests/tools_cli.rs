@@ -1,7 +1,8 @@
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::{
-    fs,
+    fs, io,
+    os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
 };
 
@@ -12,19 +13,58 @@ use tempfile::TempDir;
 /// Prints the store beside it, found as blood finds it: from its own path, symlinks resolved.
 const BLOOD: &str = "#!/bin/sh\ncat \"$(dirname \"$(realpath \"$0\")\")/std-store/sysroot.k2\"\n";
 
+/// Stands in for VS Code's `code`, with its extensions in `list`. Like the real one, it keeps a
+/// newer version unless told otherwise, and exits with 0 all the same.
+const CODE: &str = r#"#!/bin/sh
+PATH=/usr/bin:/bin
+cd "$(dirname "$0")" || exit 1
+case "$1" in
+  --list-extensions) cat list ;;
+  --install-extension)
+    [ "$3" = --force ] || exit 0
+    cp "$2" extension.vsix
+    echo anomalyco.blood@0.0.1 > list ;;
+  --uninstall-extension) : > list ;;
+esac
+"#;
+
+/// The PATH is a folder of the test's own, so lum never reaches the VS Code of this machine.
 fn lum_with_env(home: &TempDir) -> Command {
     let mut cmd = Command::cargo_bin("lum").unwrap();
     cmd.env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
-        .env("XDG_STATE_HOME", home.path().join("state"));
+        .env("XDG_STATE_HOME", home.path().join("state"))
+        .env("PATH", home.path().join("path"));
     cmd
 }
 
-/// lum that takes blood from `archive` instead of GitHub.
+/// lum that takes blood from `archive`, and its extension from a local folder, instead of GitHub.
 fn lum_with_blood(home: &TempDir, archive: &Path) -> Command {
     let mut cmd = lum_with_env(home);
-    cmd.env("LUM_TOOLS_TEST_ARTIFACT_BLOOD", archive);
+    cmd.env("LUM_TOOLS_TEST_ARTIFACT_BLOOD", archive)
+        .env("LUM_TOOLS_TEST_EXTENSION_BLOOD", home.path().join("vscode"));
     cmd
+}
+
+/// Puts a VS Code that has `extensions` on lum's PATH.
+fn write_code(home: &TempDir, extensions: &str) {
+    let path = home.path().join("path");
+    fs::create_dir_all(&path).unwrap();
+    fs::write(path.join("list"), extensions).unwrap();
+    fs::write(path.join("code"), CODE).unwrap();
+    fs::set_permissions(path.join("code"), fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn extensions(home: &TempDir) -> String {
+    fs::read_to_string(home.path().join("path/list")).unwrap()
+}
+
+/// A stand-in for the folder of blood's extension in its repository.
+fn write_extension(home: &TempDir, manifest: &str) {
+    let folder = home.path().join("vscode");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("package.json"), manifest).unwrap();
+    fs::write(folder.join("blood.tmLanguage.json"), "grammar").unwrap();
 }
 
 /// A stand-in for an upstream archive, which holds its files without a top-level folder.
@@ -102,7 +142,7 @@ fn tools_install_keeps_the_folder_and_links_the_binary() {
         .args(["tools", "install", "blood"])
         .assert()
         .success()
-        .stdout(contains("Installed blood test"));
+        .stdout(contains("Installed blood 0.0.1"));
 
     assert_blood_prints(&home, "std 1");
     lum_with_blood(&home, &archive)
@@ -111,7 +151,7 @@ fn tools_install_keeps_the_folder_and_links_the_binary() {
         .success()
         .stdout(contains("Managed:           yes"))
         .stdout(contains("Exists:            yes"))
-        .stdout(contains("Installed version: test"));
+        .stdout(contains("Installed version: 0.0.1"));
 }
 
 #[test]
@@ -260,4 +300,143 @@ fn tools_uninstall_removes_the_link_and_the_folder() {
         .assert()
         .success()
         .stdout(contains("not installed"));
+}
+
+const MANIFEST: &str =
+    r#"{"name":"blood","publisher":"anomalyco","version":"0.1.0","engines":{"vscode":"^1.70.0"}}"#;
+
+#[test]
+fn tools_install_gives_vs_code_the_extension_in_the_version_of_the_tool() {
+    let home = TempDir::new().unwrap();
+    let archive = write_blood(&home, "blood.tar.gz", "std 1");
+    write_code(&home, "vscodevim.vim@1.33.1\n");
+    write_extension(&home, MANIFEST);
+
+    lum_with_blood(&home, &archive)
+        .args(["tools", "install", "blood"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: installed 0.0.1"));
+
+    let vsix = fs::File::open(home.path().join("path/extension.vsix")).unwrap();
+    let mut vsix = zip::ZipArchive::new(vsix).unwrap();
+    let manifest = vsix.by_name("extension/package.json").unwrap();
+    let manifest: serde_json::Value = serde_json::from_reader(manifest).unwrap();
+    assert_eq!(manifest["version"], "0.0.1");
+    assert_eq!(manifest["engines"]["vscode"], "^1.70.0");
+    let grammar = vsix.by_name("extension/blood.tmLanguage.json").unwrap();
+    assert_eq!(io::read_to_string(grammar).unwrap(), "grammar");
+
+    lum_with_blood(&home, &archive)
+        .args(["tools", "status", "blood"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: installed (0.0.1)"));
+}
+
+#[test]
+fn tools_sync_adds_the_extension_to_a_tool_that_is_up_to_date() {
+    let home = TempDir::new().unwrap();
+    let archive = write_blood(&home, "blood.tar.gz", "std 1");
+    write_extension(&home, MANIFEST);
+    lum_with_blood(&home, &archive)
+        .args(["tools", "install", "blood"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: skipped"));
+
+    write_code(&home, "");
+    lum_with_blood(&home, &archive)
+        .args(["tools", "sync", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: would install 0.0.1"));
+    assert_eq!(extensions(&home), "");
+
+    for outcome in ["installed 0.0.1", "up to date (0.0.1)"] {
+        lum_with_blood(&home, &archive)
+            .args(["tools", "sync"])
+            .assert()
+            .success()
+            .stdout(contains(format!("VS Code extension: {outcome}")))
+            .stdout(contains("0 installed, 0 updated, 1 up to date"));
+    }
+}
+
+#[test]
+fn tools_update_an_older_extension_and_leave_a_newer_one_alone() {
+    let home = TempDir::new().unwrap();
+    let archive = write_blood(&home, "blood.tar.gz", "std 1");
+    write_extension(&home, MANIFEST);
+    write_code(&home, "anomalyco.blood@0.0.0\n");
+    lum_with_blood(&home, &archive)
+        .args(["tools", "install", "blood"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: updated 0.0.0 -> 0.0.1"));
+
+    write_code(&home, "anomalyco.blood@0.1.0\n");
+    for command in ["update", "uninstall"] {
+        lum_with_blood(&home, &archive)
+            .args(["tools", command, "blood"])
+            .assert()
+            .success()
+            .stdout(contains("0.1.0 is newer than 0.0.1 and stays"));
+        assert_eq!(extensions(&home), "anomalyco.blood@0.1.0\n");
+    }
+
+    lum_with_blood(&home, &archive)
+        .args(["tools", "install", "blood", "--force"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: updated 0.1.0 -> 0.0.1"));
+    assert_eq!(extensions(&home), "anomalyco.blood@0.0.1\n");
+}
+
+#[test]
+fn tools_install_without_an_extension_that_lum_cannot_package() {
+    for (manifest, reason) in [
+        (
+            r#"{"name":"blood","publisher":"anomalyco","main":"./out/extension.js"}"#,
+            "anomalyco.blood runs code now",
+        ),
+        (
+            r#"{"name":"blood","publisher":"blood-lang"}"#,
+            "editors/textmate holds blood-lang.blood now",
+        ),
+    ] {
+        let home = TempDir::new().unwrap();
+        let archive = write_blood(&home, "blood.tar.gz", "std 1");
+        write_code(&home, "");
+        write_extension(&home, manifest);
+
+        lum_with_blood(&home, &archive)
+            .args(["tools", "install", "blood"])
+            .assert()
+            .success()
+            .stdout(contains("Installed blood 0.0.1"))
+            .stderr(contains(reason));
+        assert_blood_prints(&home, "std 1");
+        assert_eq!(extensions(&home), "");
+    }
+}
+
+#[test]
+fn tools_uninstall_removes_the_extension() {
+    let home = TempDir::new().unwrap();
+    let archive = write_blood(&home, "blood.tar.gz", "std 1");
+    write_code(&home, "");
+    write_extension(&home, MANIFEST);
+    lum_with_blood(&home, &archive)
+        .args(["tools", "install", "blood"])
+        .assert()
+        .success();
+    assert_eq!(extensions(&home), "anomalyco.blood@0.0.1\n");
+
+    lum_with_env(&home)
+        .args(["tools", "uninstall", "blood"])
+        .assert()
+        .success()
+        .stdout(contains("VS Code extension: removed"));
+    assert_eq!(extensions(&home), "");
 }

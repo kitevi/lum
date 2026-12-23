@@ -182,6 +182,7 @@ fn start_menu_shortcut(link: &Path, target: &Path, working_dir: &Path) -> Result
         "-Command",
         &script,
     ]))
+    .map(drop)
 }
 
 /// Best effort: refresh the MIME cache so "Open With" offers the app.

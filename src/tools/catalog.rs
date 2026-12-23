@@ -14,6 +14,16 @@ pub(crate) struct ToolSpec {
     /// Keep the whole archive in a folder of the tool's own and link the binary from
     /// there, for a tool that needs the files beside it.
     pub keep_folder: bool,
+    /// The VS Code extension lum installs along with the tool.
+    pub vscode_extension: Option<VsCodeExtension>,
+}
+
+/// A VS Code extension that is a folder of the tool's repository and needs no build.
+pub(crate) struct VsCodeExtension {
+    /// `publisher.name` of its manifest, which VS Code knows it by.
+    pub id: &'static str,
+    /// Its folder in the repository.
+    pub folder: &'static str,
 }
 
 /// One release asset and the platform it runs on.
@@ -59,6 +69,11 @@ const CATALOG: &[ToolSpec] = &[ToolSpec {
     ],
     // blood looks for its standard library, std-store, beside its executable.
     keep_folder: true,
+    // Not on the Marketplace, where the Blood extensions are other people's.
+    vscode_extension: Some(VsCodeExtension {
+        id: "anomalyco.blood",
+        folder: "editors/textmate",
+    }),
 }];
 
 /// lld because GNU ld cannot link the debug builds of blood 0.0.19 (anomalyco/blood#59),
@@ -89,9 +104,11 @@ pub(crate) fn lookup_tool(name: &str) -> Result<&'static ToolSpec> {
         .ok_or_else(|| crate::cli::unknown_name("tool", name, tools().map(|tool| tool.name)))
 }
 
-pub(crate) fn test_artifact_env(spec: &ToolSpec) -> String {
+/// The variable that names a local stand-in for a download: `ARTIFACT` for the release asset,
+/// `EXTENSION` for the folder of the VS Code extension.
+pub(crate) fn test_env(spec: &ToolSpec, download: &str) -> String {
     format!(
-        "LUM_TOOLS_TEST_ARTIFACT_{}",
+        "LUM_TOOLS_TEST_{download}_{}",
         spec.name.replace('-', "_").to_ascii_uppercase()
     )
 }

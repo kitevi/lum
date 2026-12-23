@@ -3,6 +3,7 @@ mod install;
 mod platform;
 mod state;
 mod version;
+mod vscode;
 
 use std::path::Path;
 
@@ -66,6 +67,9 @@ fn status_cmd(tool: &str) -> Result<()> {
         Err(error) => format!("unknown ({error:#})"),
     };
     println!("Latest version:    {latest}");
+    if let Some(extension) = &spec.vscode_extension {
+        println!("VS Code extension: {}", vscode::status(extension));
+    }
     Ok(())
 }
 
@@ -95,6 +99,7 @@ fn install_cmd(tool: &str, force: bool) -> Result<()> {
         installed.installed_version,
         installed.path.display()
     );
+    vscode::sync(spec, &artifact, force, false);
     print_note(spec);
     Ok(())
 }
@@ -116,16 +121,17 @@ fn update_cmd(tool: &str, force: bool) -> Result<()> {
         && version::compare_versions(&previous, &artifact.version)?.is_ge()
     {
         println!("{} is already up to date ({})", spec.name, previous);
-        return Ok(());
+    } else {
+        let updated = install::install_artifact(spec, &artifact, status.installed_at()?)?;
+        println!(
+            "✓ Updated {} {} -> {} at {}",
+            spec.name,
+            previous,
+            updated.installed_version,
+            updated.path.display()
+        );
     }
-    let updated = install::install_artifact(spec, &artifact, status.installed_at()?)?;
-    println!(
-        "✓ Updated {} {} -> {} at {}",
-        spec.name,
-        previous,
-        updated.installed_version,
-        updated.path.display()
-    );
+    vscode::sync(spec, &artifact, force, false);
     Ok(())
 }
 
@@ -152,7 +158,6 @@ fn sync_cmd(dry_run: bool) -> Result<()> {
                 std::io::Write::flush(&mut std::io::stdout())?;
                 install::install_artifact(spec, &artifact, None)?;
                 println!("done");
-                print_note(spec);
                 installed += 1;
             }
             Some(current)
@@ -178,6 +183,10 @@ fn sync_cmd(dry_run: bool) -> Result<()> {
                 up_to_date += 1;
             }
         }
+        vscode::sync(spec, &artifact, false, dry_run);
+        if status.effective_version().is_none() && !dry_run {
+            print_note(spec);
+        }
     }
     println!("\nSummary: {installed} installed, {updated} updated, {up_to_date} up to date");
     Ok(())
@@ -191,19 +200,20 @@ fn uninstall_cmd(tool: &str) -> Result<()> {
     }
     install::uninstall(spec)?;
     println!("✓ Uninstalled {} from {}", spec.name, status.path.display());
+    vscode::uninstall(spec, status.stored_version.as_deref().unwrap_or_default());
     Ok(())
 }
 
 fn resolve_latest(spec: &catalog::ToolSpec) -> Result<platform::Artifact> {
-    if let Ok(path) = std::env::var(catalog::test_artifact_env(spec)) {
+    if let Ok(path) = std::env::var(catalog::test_env(spec, "ARTIFACT")) {
         let asset_name = Path::new(&path)
             .file_name()
             .unwrap()
             .to_string_lossy()
             .into_owned();
         return Ok(platform::Artifact {
-            version: "test".into(),
-            release_tag: "test".into(),
+            version: "0.0.1".into(),
+            release_tag: "v0.0.1".into(),
             archive_type: platform::detect_archive_type(&asset_name),
             asset_name,
             download_url: path,

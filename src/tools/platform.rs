@@ -100,6 +100,7 @@ mod tests {
             note: None,
         }],
         keep_folder: false,
+        vscode_extension: None,
     };
 
     fn release(asset: serde_json::Value) -> GitHubRelease {

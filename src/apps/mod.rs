@@ -344,8 +344,8 @@ fn ensure_no_foreign_copies(spec: &AppSpec, build: &Build) -> Result<()> {
     );
 }
 
-/// Run a system tool quietly, failing with its error output.
-fn run_tool(command: &mut Command) -> Result<()> {
+/// Run a program quietly and return what it prints, failing with its error output.
+pub(crate) fn run_tool(command: &mut Command) -> Result<String> {
     let program = command.get_program().to_string_lossy().into_owned();
     let output = command
         .stdin(Stdio::null())
@@ -357,7 +357,7 @@ fn run_tool(command: &mut Command) -> Result<()> {
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn remove_file_if_present(path: &Path) -> Result<()> {

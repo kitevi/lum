@@ -199,6 +199,7 @@ Notes:
 - Blood compiles your programs with Clang 16 or newer, which has to be on the system. On Linux, `blood run` and `blood test` need lld too, because GNU ld cannot link their debug builds ([blood#59](https://github.com/anomalyco/blood/issues/59)); on Arch, `sudo pacman -S clang lld`. On macOS, install the Xcode Command Line Tools.
 - Update Blood with lum: `blood update` refuses a copy that its own installer did not put there. If a project pins another compiler version, Blood downloads that one itself, into `~/.blood`.
 - Blood brings its own documentation for coding agents, most of which have never seen the language. `blood guide` is a short introduction, `blood guide std` covers the standard library and `blood guide list` shows every topic. The agent skill for the installed version is in `~/.local/share/lum/tools/blood/share/skill`, or `~/Library/Application Support/dev.ppowo.lum/tools/blood/share/skill` on macOS.
+- Where VS Code's `code` command is on your `PATH`, Blood brings its VS Code extension too, for syntax highlighting. Blood's makers have not put it on the Marketplace; the Blood extensions there are other people's. lum installs, updates and removes it with the compiler and gives it the compiler's version. After an update, reload the VS Code windows that are open. On macOS, **Shell Command: Install 'code' command in PATH** in VS Code sets the command up.
 
 ## Desktop apps
 

@@ -18,6 +18,14 @@ pub(crate) struct GitHubAsset {
     digest: Option<String>,
 }
 
+/// An entry of a repository's folder, as GitHub's contents API lists it.
+#[derive(Debug, Deserialize)]
+struct FolderEntry {
+    name: String,
+    /// None for a folder.
+    download_url: Option<String>,
+}
+
 impl GitHubAsset {
     /// The SHA-256 GitHub computed when the asset was uploaded; older assets have none.
     pub(crate) fn sha256(&self) -> Option<&str> {
@@ -65,6 +73,42 @@ pub(crate) fn latest_commit(owner: &str, repo: &str) -> Result<String> {
         "GitHub gave {sha:?} as the newest commit of {owner}/{repo}"
     );
     Ok(sha.to_owned())
+}
+
+/// The files in a folder of a repository at a tag, by their path in the folder. For a small
+/// folder of a big repository, whose archive would be a waste to download.
+pub(crate) fn folder(
+    owner: &str,
+    repo: &str,
+    tag: &str,
+    path: &str,
+) -> Result<Vec<(String, Vec<u8>)>> {
+    let entries: Vec<FolderEntry> = agent()
+        .get(format!(
+            "https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={tag}"
+        ))
+        .call()
+        .with_context(|| format!("failed to list {path} of {owner}/{repo} at {tag}"))?
+        .body_mut()
+        .read_json()
+        .with_context(|| format!("failed to parse GitHub's list of {path} in {owner}/{repo}"))?;
+    let mut files = Vec::new();
+    for FolderEntry { name, download_url } in entries {
+        if let Some(url) = download_url {
+            let mut contents = Vec::new();
+            io::Read::read_to_end(&mut open(&url)?, &mut contents)
+                .with_context(|| format!("failed to download {url}"))?;
+            files.push((name, contents));
+        } else {
+            let inner = folder(owner, repo, tag, &format!("{path}/{name}"))?;
+            files.extend(
+                inner
+                    .into_iter()
+                    .map(|(file, contents)| (format!("{name}/{file}"), contents)),
+            );
+        }
+    }
+    Ok(files)
 }
 
 impl GitHubRelease {

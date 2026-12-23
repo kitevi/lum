@@ -215,7 +215,7 @@ fn copy_from_disk_image(image: &Path, bundle: &str, dest: &Path) -> Result<()> {
     )?;
     let source = mount.path().join(bundle);
     let copied = if source.is_dir() {
-        super::run_tool(Command::new("ditto").arg(&source).arg(dest))
+        super::run_tool(Command::new("ditto").arg(&source).arg(dest)).map(drop)
     } else {
         Err(anyhow::anyhow!("{bundle} is not in the disk image"))
     };
