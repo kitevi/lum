@@ -51,8 +51,9 @@ gix-error = "0.5.3"
 # `lum apps` unpacks mGBA's Windows build; same maintainer and lzma-rust2 as above.
 sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["util"] }
 # `lum apps` unpacks AppImages instead of mounting them, so they run without FUSE.
-# Upstream AppImages are gzip-compressed SquashFS (see ADR-0025).
-backhand = { version = "0.25.5", default-features = false, features = ["gzip"] }
+# Upstream AppImages are SquashFS compressed with gzip or zstd (see ADR-0025). Without
+# `error-strings`, backhand's errors print nothing.
+backhand = { version = "0.25.5", default-features = false, features = ["error-strings", "gzip", "zstd"] }
 
 # Windows and macOS need a native event loop on the tray's thread; the Linux backend runs its own.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

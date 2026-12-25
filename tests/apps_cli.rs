@@ -20,6 +20,7 @@ struct Fixture {
     desktop: &'static str,
     entry: &'static str,
     icon: &'static str,
+    compressor: Compressor,
 }
 
 const MGBA: Fixture = Fixture {
@@ -28,6 +29,8 @@ const MGBA: Fixture = Fixture {
     desktop: "io.mgba.mGBA.desktop",
     entry: "[Desktop Entry]\nType=Application\nName=mGBA\nIcon=io.mgba.mGBA\nTryExec=mgba-qt\nExec=mgba-qt %f\nMimeType=application/x-gba-rom;\n",
     icon: "io.mgba.mGBA.png",
+    // Since 0.11.0; gzip before.
+    compressor: Compressor::Zstd,
 };
 
 const SNES9X: Fixture = Fixture {
@@ -36,10 +39,11 @@ const SNES9X: Fixture = Fixture {
     desktop: "snes9x-gtk.desktop",
     entry: "[Desktop Entry]\nName=Snes9x\nType=Application\nMimeType=application/vnd.nintendo.snes.rom;application/x-snes-rom;\nExec=snes9x-gtk %F\nIcon=snes9x\n",
     icon: "snes9x.png",
+    compressor: Compressor::Gzip,
 };
 
-/// A stand-in for an upstream AppImage: an ELF runtime followed by a gzip
-/// SquashFS image laid out like the real ones, with AppRun and the desktop
+/// A stand-in for an upstream AppImage: an ELF runtime followed by a SquashFS
+/// image compressed and laid out like the real one, with AppRun and the desktop
 /// entry as symlinks.
 fn write_appimage(home: &TempDir, fixture: &Fixture) -> PathBuf {
     let dir = NodeHeader::new(0o755, 0, 0, 0);
@@ -47,7 +51,7 @@ fn write_appimage(home: &TempDir, fixture: &Fixture) -> PathBuf {
     let program = format!("usr/bin/{}", fixture.program);
     let desktop = format!("usr/share/applications/{}", fixture.desktop);
     let mut image = FilesystemWriter::default();
-    image.set_compressor(FilesystemCompressor::new(Compressor::Gzip, None).unwrap());
+    image.set_compressor(FilesystemCompressor::new(fixture.compressor, None).unwrap());
     image.push_dir_all("usr/bin", dir).unwrap();
     image.push_dir_all("usr/share/applications", dir).unwrap();
     image
@@ -382,6 +386,26 @@ fn install_verifies_the_pinned_checksum_for_the_same_release() {
         .failure()
         .stderr(contains("checksum mismatch"));
     assert!(app_dir(&home).join("usr/bin/mgba-qt").exists());
+}
+
+#[test]
+fn install_says_why_an_appimage_cannot_be_unpacked() {
+    let home = TempDir::new().unwrap();
+    let appimage = write_fixture_appimage(&home);
+    // Byte 20 of the SquashFS image, which starts at byte 64, names its
+    // compressor. 2 is LZMA, which lum does not read.
+    let mut image = fs::read(&appimage).unwrap();
+    image[64 + 20] = 2;
+    fs::write(&appimage, image).unwrap();
+
+    lum_with_fixture(&home, &appimage)
+        .args(["apps", "install", "mgba"])
+        .assert()
+        .failure()
+        .stderr(contains("failed to unpack"))
+        .stderr(contains("unsupported compression: \"Lzma\""));
+
+    assert!(!app_dir(&home).exists());
 }
 
 #[test]

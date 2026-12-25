@@ -29,7 +29,7 @@ OpenEmu leaves lum, both the catalog entry and `lum backup openemu`: it is macOS
 ## Consequences
 
 - An unpacked AppImage takes about 2.5 times the space of the file (62 MB instead of 25 MB for mGBA 0.10.5) and starts without FUSE or a mount.
-- `backhand` (gzip only) and `sevenz-rust2` (no default features; it shares `lzma-rust2` with lum) are new dependencies. Both are pure Rust and compiled on every OS, so Linux CI tests both unpackers.
+- `backhand` (gzip and zstd) and `sevenz-rust2` (no default features; it shares `lzma-rust2` with lum) are new dependencies. Both are compiled on every OS, so Linux CI tests both unpackers. `sevenz-rust2` is pure Rust, and so was `backhand` until mGBA 0.11.0 switched its AppImage from gzip to zstd: backhand reads zstd with libzstd, a C library built from source, as AWS-LC already is (ADR-0019). That AppImage also left the legacy runtime for the static one, which still needs `fusermount`, so lum keeps unpacking it.
 - The disk image and Start Menu paths run only on their own OS; CI does not exercise them.
 - A new app is a catalog entry if its upstream ships one of these three package kinds. Another kind, such as an installer or a zipped bundle, needs a new `Package` variant.
 - An `OpenEmu.app` installed by lum stays on disk, unmanaged.
