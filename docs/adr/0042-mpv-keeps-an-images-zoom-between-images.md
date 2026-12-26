@@ -1,4 +1,4 @@
-# lum mpv Keeps an Image's Zoom for the Images After It
+# mpv Keeps an Image's Zoom for the Images After It
 
 ## Status
 

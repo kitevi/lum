@@ -331,34 +331,25 @@ On Apple silicon, macOS won't do HiDPI at exactly the monitor's own size, so `on
 
 See `src/display/README.md`.
 
-### mpv
+### Dotfiles
 
-Linux and macOS. `lum mpv` sets up mpv's config folder with uosc and thumbfast for video, and for images an image mode with nsxiv's keys and a thumbnail gallery. The scripts are taken from their repositories at the newest commit, and lum keeps a few settings in `mpv.conf`, `input.conf` and the scripts' options. It does not install mpv itself; image mode needs mpv 0.40 or newer, and the gallery needs ffmpeg.
+`lum dotfiles` keeps the configuration of [mpv](https://mpv.io) and the [Tern](https://stencil.so/tern) terminal exactly as lum has it, whatever was there before. It does not install the apps.
 
-Open an image with mpv and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys.
-
-```sh
-lum mpv install            # safe to repeat; `--dry-run` shows what it would do
-lum mpv update             # newest commits
-lum mpv status             # installed and newest commits, settings
-lum mpv uninstall          # removes what lum installed; settings and your own scripts stay
-lum mpv config-path
-```
-
-lum changes only the lines it lists and the files it installed. Scripts you add to `scripts/` yourself stay. If you already have uosc or thumbfast in the folder, `lum mpv install` takes them over when they are the same as upstream, and asks for `--force` when they differ. See `src/mpv/README.md`.
-
-### Tern
-
-`lum tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on every machine: the GitHub Light Colorblind theme, three small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. It does not install Tern itself.
+**An install replaces the whole configuration.** Settings, keys, scripts, themes and plugins that lum does not have are deleted, without asking and without a copy. `--dry-run` lists them first. What an app keeps for itself, such as history and sessions, stays.
 
 ```sh
-lum tern install          # safe to repeat; `--dry-run` shows what it would do
-lum tern status           # what is installed, and which settings differ
-lum tern uninstall        # back to Tern as it comes; the font and your own settings stay
-lum tern config-path
+lum dotfiles install mpv --dry-run   # what would be deleted, installed and updated
+lum dotfiles install mpv             # safe to repeat, and brings the newest scripts
+lum dotfiles status                  # whether each app has lum's configuration
+lum dotfiles status mpv              # what differs
+lum dotfiles uninstall mpv           # deletes the configuration, back to mpv's defaults
+lum dotfiles config-path mpv
 ```
 
-Run it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. `install` puts lum's version over whatever differs, and leaves settings, themes and plugins it does not have alone. To change the setup, change `src/tern/config/`. See `src/tern/README.md`.
+- **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
+- **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, three small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
+
+To change a setup, change the app's `config/` in `src/dotfiles/` and install lum again. See `src/dotfiles/README.md`.
 
 ## Build from source
 

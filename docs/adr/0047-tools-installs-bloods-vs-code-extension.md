@@ -19,7 +19,7 @@ What the extension belongs to is a version of the compiler. Upstream tests the g
 - **VS Code is the record.** lum asks `code` which version it has. An extension removed in VS Code comes back with the next `sync`, like a tool whose binary is gone.
 - **A newer version stays.** lum never installs one newer than the tool, so it came from elsewhere. `--force` replaces it.
 - **PATH is the opt-in**, as with brdump (ADR-0035). Without `code`, lum says that it skipped the extension and goes on.
-- **Only the folder is downloaded**, through GitHub's contents API. `lum mpv` takes the archive of a whole repository (ADR-0039); Blood's is 43 MB, for 14 KB of extension.
+- **Only the folder is downloaded**, through GitHub's contents API. `lum dotfiles` takes the archive of a whole repository (ADR-0049); Blood's is 43 MB, for 14 KB of extension.
 - **lum builds nothing.** It refuses an extension that runs code, by the `main` or `browser` of its manifest.
 - **A failure is a warning**, as with the launcher of an app: the tool itself is in place.
 

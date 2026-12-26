@@ -3,6 +3,7 @@ mod artifact;
 mod backup;
 mod cli;
 mod display;
+mod dotfiles;
 mod env;
 mod fonts;
 mod git_id;
@@ -10,12 +11,10 @@ mod github;
 mod gitlab;
 mod k1;
 mod logging;
-mod mpv;
 mod paths;
 mod private_file;
 mod radio;
 mod repos;
-mod tern;
 mod tools;
 mod tray;
 mod vol;
@@ -63,8 +62,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Apps { command } => apps::run(command),
         Commands::Yt { command } => yt::run(command),
         Commands::Fonts { command } => fonts::run(command),
-        Commands::Mpv { command } => mpv::run(command),
-        Commands::Tern { command } => tern::run(command),
+        Commands::Dotfiles { command } => dotfiles::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),

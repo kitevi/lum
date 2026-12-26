@@ -89,15 +89,10 @@ pub enum Commands {
         #[usage(subcommand)]
         command: FontsCommand,
     },
-    /// Set up mpv with uosc, thumbfast and an image mode with nsxiv's keys. (Linux and macOS)
-    Mpv {
+    /// Keep the configuration of mpv and Tern exactly as lum has it.
+    Dotfiles {
         #[usage(subcommand)]
-        command: MpvCommand,
-    },
-    /// Set up the Tern terminal: settings, a theme, plugins and the font.
-    Tern {
-        #[usage(subcommand)]
-        command: TernCommand,
+        command: DotfilesCommand,
     },
     /// Show, set or reset the system volume.
     Vol {
@@ -513,56 +508,39 @@ pub enum FontsCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum MpvCommand {
-    /// Install mpv's scripts at their newest commits and apply lum's settings.
-    #[usage(effect = "write")]
-    Install {
-        /// Replace files in mpv's folder that lum did not install.
-        #[usage(long)]
-        force: bool,
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-    /// Update mpv's scripts to their newest commits and reapply lum's settings.
-    #[usage(effect = "write")]
-    Update {
-        /// Replace files in mpv's folder that lum did not install.
-        #[usage(long)]
-        force: bool,
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-    /// Show what lum installed, the newest commits and whether the settings are in sync.
-    #[usage(effect = "read")]
-    Status,
-    /// Remove what lum installed from mpv's folder; settings and other files stay.
+pub enum DotfilesCommand {
+    /// Make an app's configuration lum's, with the newest scripts: replace what differs and delete
+    /// what lum does not have.
     #[usage(effect = "destructive")]
-    Uninstall,
-    /// Print the path to mpv's config folder.
-    #[usage(effect = "read")]
-    ConfigPath,
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum TernCommand {
-    /// Put lum's settings, theme, plugins and font in place.
-    #[usage(effect = "write")]
     Install {
+        /// App name, as `lum dotfiles status` shows it.
+        #[usage(complete = complete::dotfiles)]
+        app: String,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
     },
-    /// Show what is installed, and how Tern's settings differ from lum's.
+    /// Show whether each app's configuration is lum's, or what differs in one.
     #[usage(effect = "read")]
-    Status,
-    /// Remove lum's settings, theme and plugins; everything else in Tern's folder stays.
+    Status {
+        /// App name; every app when left out.
+        #[usage(complete = complete::dotfiles)]
+        app: Option<String>,
+    },
+    /// Delete an app's configuration, lum's and any other, for the app's defaults.
     #[usage(effect = "destructive")]
-    Uninstall,
-    /// Print the path to Tern's config folder.
+    Uninstall {
+        /// App name, as `lum dotfiles status` shows it.
+        #[usage(complete = complete::dotfiles)]
+        app: String,
+    },
+    /// Print the path to an app's config folder.
     #[usage(effect = "read")]
-    ConfigPath,
+    ConfigPath {
+        /// App name, as `lum dotfiles status` shows it.
+        #[usage(complete = complete::dotfiles)]
+        app: String,
+    },
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
@@ -719,27 +697,14 @@ mod tests {
     }
 
     #[test]
-    fn parses_mpv_install_flags() {
-        let cli = parse(&["mpv", "install", "--force", "--dry-run"]);
-        assert!(matches!(
-            cli.command,
-            Commands::Mpv {
-                command: MpvCommand::Install {
-                    force: true,
-                    dry_run: true
-                }
-            }
-        ));
-        let cli = parse(&["mpv", "update"]);
-        assert!(matches!(
-            cli.command,
-            Commands::Mpv {
-                command: MpvCommand::Update {
-                    force: false,
-                    dry_run: false
-                }
-            }
-        ));
+    fn parses_dotfiles_install() {
+        let cli = parse(&["dotfiles", "install", "mpv", "--dry-run"]);
+        match cli.command {
+            Commands::Dotfiles {
+                command: DotfilesCommand::Install { app, dry_run: true },
+            } => assert_eq!(app, "mpv"),
+            _ => panic!("expected dotfiles install"),
+        }
     }
 
     #[test]

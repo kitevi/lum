@@ -27,6 +27,7 @@ fn catalog_names_complete_with_their_descriptions() {
         ("lum radio play ", "drone\tRadCap Drone Ambient"),
         ("lum apps install ", "mgba\tGame Boy Advance emulator"),
         ("lum fonts uninstall ", "dmca-sans-serif\t"),
+        ("lum dotfiles install ", "tern\tTern, a terminal"),
         ("lum env unset ", "baro\tBARO_DB_URL"),
     ] {
         complete(&config, line).stdout(contains(candidate));

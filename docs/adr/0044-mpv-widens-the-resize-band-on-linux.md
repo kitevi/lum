@@ -1,4 +1,4 @@
-# lum mpv Widens the Resize Band on Linux
+# mpv Widens the Resize Band on Linux
 
 ## Status
 
@@ -22,7 +22,6 @@ macOS has no such band. mpv keeps a resizable window there and only hides the ti
 ## Consequences
 
 - In a window, uosc's controls sit 32 pixels in from the edges. Fullscreen and maximized windows have neither the band nor the inset.
-- lum owns uosc's whole `opacity` line: any other value is drift, and the next `install` or `update` puts `border=0` back.
 - Nothing shows where the band is until mpv draws a resize cursor.
 - Under X11 the band does nothing and the inset stays, since lum writes the files without knowing the session.
 - macOS resizes as before, from the system's edge.

@@ -1,25 +1,8 @@
-# Tern Subcommand
+# Tern's Configuration
 
-`lum tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, three plugins and the font. It does not install Tern itself, and says so when `tern` is not on `PATH`.
+`lum dotfiles install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, three plugins and the font. How the command works is in [`../README.md`](../README.md).
 
-The setup is changed in `config/`, not in Tern. `install` puts lum's version over whatever differs, without asking.
-
-## CLI Shape
-
-```sh
-lum tern install [--dry-run]
-lum tern status
-lum tern uninstall
-lum tern config-path
-```
-
-- `install` writes the theme and the plugins into Tern's config folder, puts lum's settings over the ones in `settings.json`, has the open windows take them over, and last installs the font as `lum fonts` does. Run again, it changes nothing.
-- `--dry-run` prints what would change and writes nothing.
-- `status` prints the config folder, how each part stands and the settings `install` would change. `Only here` names the settings, themes and plugins lum does not have. It leaves out the values of settings, since Tern keeps the environment of agents there, tokens included. It exits 0 whatever it finds.
-- `uninstall` removes lum's settings, theme and plugins, so that Tern is as it comes. The font stays, and so does everything lum does not have.
-- `config-path` prints the config folder.
-
-There is no `update`: lum carries everything but the font, so a newer lum is the update.
+The setup is changed in `config/`, not in Tern. Tern itself comes from the package manager or its own installer.
 
 ## Config Folder
 
@@ -29,9 +12,11 @@ There is no `update`: lum carries everything but the font, so a newer lum is the
 - macOS: `~/Library/Application Support/Tern`
 - Windows: `%APPDATA%\Tern`
 
-## Parts
+Configuration is what Tern reads there: `settings.json`, `themes/`, `plugins/` and `syntaxes/`. Everything else stays, since on macOS, and with `$TERN_CONFIG_DIR`, Tern keeps its own state in the same folder.
 
-`config/` holds the files as they lie in Tern's folder, and `PARTS` in `mod.rs` lists them. They are built into lum.
+An install also deletes what Tern saves in `settings.json` beside its options, such as agents you added and their environment, tokens included. `lum dotfiles status tern` names it beforehand.
+
+## Parts
 
 | Part | What it does |
 | --- | --- |
@@ -39,8 +24,9 @@ There is no `update`: lum carries everything but the font, so a newer lum is the
 | `always-a-tab` | opens a new tab when the last one closes; not twice within a second, or a shell that ends as it starts would be started without end |
 | `drop-into-app` | types the path of a file dropped near a pane's edge into the program running there, where Tern would open the file beside it; only in a tab with a single pane, and not for a name with control characters, which could run a command at a prompt |
 | `ssh-colors` | tints a pane red while `ssh` is connected to a `PROD-` host, green for a `TEST-` one; Tern does not show the background color a shell asks for (OSC 11) |
+| `settings` | see below |
 
-A part is `installed`, `outdated` (a file is missing or not the same as lum's) or `not installed`. lum compares the files and keeps no record of what it installed (ADR-0048). A plugin's folder may still have a file from an older lum; it does nothing there, since Tern runs what the manifest names, and `uninstall` removes the whole folder. Where a theme or plugin is a link, lum replaces or removes the link and leaves alone what it points to.
+A plugin's manifest comes last in its part, since a running Tern loads the plugin as soon as that is there.
 
 ## Font
 
@@ -48,7 +34,7 @@ A part is `installed`, `outdated` (a file is missing or not the same as lum's) o
 
 ## Settings
 
-lum owns the keys in `config/settings.json`, the same on every OS, and leaves all others alone. Tern saves only what differs from its defaults, so these are the changes to a new Tern:
+Tern saves only what differs from its defaults, so `config/settings.json` is the changes to a new Tern, the same on every OS:
 
 | Setting | Tern's default | lum's |
 | --- | --- | --- |
@@ -70,9 +56,11 @@ lum owns the keys in `config/settings.json`, the same on every OS, and leaves al
 | `share_sessions`, `crash_reports` | on | off |
 | `auto_update`, `update_tools`, `whats_new` | on | off, on every OS: Tern updates when you check for updates in it, or through the package manager |
 
-Shortcuts stay Tern's own: `keymap` and `keybinds` are `null`, which keeps a setting at Tern's default and takes it out of Tern's file.
+Shortcuts are Tern's own.
 
-`install` reads the whole file, puts lum's keys over it and writes it back (ADR-0048). A file that is not a JSON object, which Tern would ignore and write over, is kept as `settings.json.damaged`.
+A `settings.json` that is damaged or holds no settings counts as an empty one, as it does for Tern.
+
+To learn what a setting is called, change it in Tern, and `lum dotfiles status tern` names it. The next install deletes it unless it is in `config/settings.json` by then.
 
 ### Open Windows
 
@@ -82,22 +70,11 @@ Every open window has the settings in memory and writes all of them with its nex
 
 Outside Tern lum reaches no window. After a change it then names `tern restart`, which opens every window again and keeps the programs in them running. lum never runs that itself. Themes and plugins load by themselves.
 
-## Changing the Setup
-
-Change `config/`, run `cargo local-install`, then `lum tern install`. To learn what a setting is called, change it in Tern, and `lum tern status` names it. Whatever goes into `config/` is public.
-
-- To stop setting something, make it `null`, which takes it off every machine. A setting that is only deleted from `config/settings.json` stays where it was installed.
-- A new theme or plugin also goes into `PARTS`; a test fails when `PARTS` misses a file. One that lum no longer has stays where it was installed, until you delete it.
-
-What stays behind shows under `Only here`.
-
 ## Left Out
 
 lum changes nothing outside Tern's config folder but the font. Starting Tern at login, making it the default terminal, the file types it opens and the two questions of a first start (sign in, install omp) stay with the user.
 
 ## Tests
-
-Integration tests in `tests/tern_cli.rs` run on Linux and macOS without Tern or network access. `TERN_CONFIG_DIR` and the XDG variables keep everything in a temporary folder, `LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF` (see `src/fonts/README.md`) names a file that does not exist, and `sh` stands in for `tern`.
 
 What Tern makes of the files has no test. It was tried by hand on Linux with Tern 1.0.2 and 1.0.4, and not yet on macOS or Windows. That took a second Tern with `HOME`, `XDG_RUNTIME_DIR`, `TERN_CONFIG_DIR` and `TERN_DAEMON_SOCKET` in a scratch folder. Two things still reach out of it:
 

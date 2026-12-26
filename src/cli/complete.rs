@@ -34,6 +34,12 @@ pub(super) fn fonts<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
         .collect()
 }
 
+pub(super) fn dotfiles<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
+    crate::dotfiles::catalog::apps()
+        .map(|app| Candidate::described(app.name, app.description))
+        .collect()
+}
+
 pub(super) fn env_aliases<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
     crate::env::catalog::ALIASES
         .iter()

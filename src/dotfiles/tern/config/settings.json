@@ -1,8 +1,6 @@
 {
   "theme": "Light",
   "theme_light": "github-light-colorblind",
-  "keymap": null,
-  "keybinds": null,
   "scroll_speed": 133,
   "link_click": "Command",
   "link_target": "Browser",
