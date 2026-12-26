@@ -82,6 +82,18 @@ pub(crate) fn mpv_config_dir() -> Result<PathBuf> {
     }
 }
 
+/// Tern's config folder, where Tern itself looks: $TERN_CONFIG_DIR, else `Tern` in the user's
+/// application data on macOS and Windows, and `tern` in $XDG_CONFIG_HOME or ~/.config elsewhere.
+pub(crate) fn tern_config_dir() -> Result<PathBuf> {
+    match std::env::var_os("TERN_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
+        Some(dir) => Ok(PathBuf::from(dir)),
+        None if cfg!(any(target_os = "macos", windows)) => {
+            Ok(base_dirs()?.config_dir().join("Tern"))
+        }
+        None => Ok(xdg_config_home()?.join("tern")),
+    }
+}
+
 /// Install root for "lum apps": $LUM_APPS_DIR, else the per-user apps folder
 /// of this OS (created on demand by installs).
 pub(crate) fn apps_dir() -> Result<PathBuf> {

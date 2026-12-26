@@ -1,0 +1,39 @@
+{
+  "theme": "Light",
+  "theme_light": "github-light-colorblind",
+  "keymap": null,
+  "keybinds": null,
+  "scroll_speed": 133,
+  "link_click": "Command",
+  "link_target": "Browser",
+  "github_links": false,
+  "font_size": 16,
+  "ui_font_size": 13,
+  "font_family": "DMCA Sans Serif, Menlo, Consolas",
+  "material": "Solid",
+  "native_surfaces": false,
+  "command_lenses": false,
+  "native_prompt": false,
+  "new_tabs": "Home",
+  "share_sessions": false,
+  "auto_update": false,
+  "update_tools": false,
+  "whats_new": false,
+  "crash_reports": false,
+  "files": {
+    "online": false
+  },
+  "lsp": {
+    "enabled": false
+  },
+  "git": {
+    "auto_fetch_minutes": 0
+  },
+  "carly": {
+    "heartbeat": 0
+  },
+  "agents": {
+    "auto_acp": false,
+    "notify_turn_finished": true
+  }
+}

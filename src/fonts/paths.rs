@@ -50,8 +50,6 @@ pub(crate) fn font_install_dir(spec: &FontSpec) -> Result<PathBuf> {
 /// - Windows: no action needed (automatic)
 pub(crate) fn refresh_font_cache() {
     if cfg!(unix) {
-        let _ = std::process::Command::new("fc-cache")
-            .args(["-f", "-v"])
-            .status();
+        let _ = std::process::Command::new("fc-cache").arg("-f").status();
     }
 }

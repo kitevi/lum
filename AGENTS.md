@@ -21,6 +21,7 @@ Before changing a subsystem, read its local README:
 - `src/mpv/README.md` for the `lum mpv` subcommand.
 - `src/radio/README.md` for the `lum radio` subcommand.
 - `src/repos/README.md` for the `lum repos` subcommand.
+- `src/tern/README.md` for the `lum tern` subcommand.
 - `src/tools/README.md` for the `lum tools` subcommand.
 - `src/vol/README.md` for the `lum vol` subcommand.
 - `src/yt/README.md` for the `lum yt` subcommand.

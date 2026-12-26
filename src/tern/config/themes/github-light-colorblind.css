@@ -1,0 +1,49 @@
+/* GitHub Light Colorblind, with the colours of Ghostty's theme of that name.
+   Tern has no such theme built in. Edits show up by themselves within a second. */
+@import "light-github";
+
+:root {
+	color-scheme: light;
+
+	--tv-bg: #ffffff;
+	--tv-fg: #24292f;
+	--tv-cur: #0969da;
+	--tv-cur-ink: #3c9cff;
+
+	--ansi0: #24292f;
+	--ansi1: #b35900;
+	--ansi2: #0550ae;
+	--ansi3: #4d2d00;
+	--ansi4: #0969da;
+	--ansi5: #8250df;
+	--ansi6: #1b7c83;
+	--ansi7: #6e7781;
+	--ansi8: #57606a;
+	--ansi15: #8c959f;
+
+	/* Tern always draws bold text in the bright colours (9-14), which Ghostty does not.
+	   Repeating 1-6 here keeps bold text (prompt, ls) the same as in Ghostty.
+	   The theme's own bright colours, if you want them back:
+	   #8a4600 #0969da #633c01 #218bff #a475f9 #3192aa */
+	--ansi9: #b35900;
+	--ansi10: #0550ae;
+	--ansi11: #4d2d00;
+	--ansi12: #0969da;
+	--ansi13: #8250df;
+	--ansi14: #1b7c83;
+
+	/* Tern's own buttons, highlights and marks */
+	--accent: #0969da;
+	--ok: #0969da;
+	--bad: #b35900;
+	--warn: #9a6700;
+}
+
+/* Popups Ghostty doesn't have: the cards pinned top right when a program in another tab
+   waits, ends or fails, and the note at the bottom repeating a program's notification.
+   The mark on the tab, the bell's count and desktop notifications all stay. */
+#needs,
+#banners,
+.toast.info.click {
+	display: none;
+}

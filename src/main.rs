@@ -15,6 +15,7 @@ mod paths;
 mod private_file;
 mod radio;
 mod repos;
+mod tern;
 mod tools;
 mod tray;
 mod vol;
@@ -63,6 +64,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Yt { command } => yt::run(command),
         Commands::Fonts { command } => fonts::run(command),
         Commands::Mpv { command } => mpv::run(command),
+        Commands::Tern { command } => tern::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),

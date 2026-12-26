@@ -323,7 +323,7 @@ fn read(file: &Path) -> Result<String> {
 }
 
 /// Swap the new contents in with one rename, so the app never reads half a file.
-fn replace(file: &Path, contents: &[u8]) -> Result<()> {
+pub(crate) fn replace(file: &Path, contents: &[u8]) -> Result<()> {
     // A symlinked config file is written through, so the link stays a link.
     let file = dunce::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let file = file.as_path();

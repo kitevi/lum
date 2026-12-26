@@ -347,6 +347,19 @@ lum mpv config-path
 
 lum changes only the lines it lists and the files it installed. Scripts you add to `scripts/` yourself stay. If you already have uosc or thumbfast in the folder, `lum mpv install` takes them over when they are the same as upstream, and asks for `--force` when they differ. See `src/mpv/README.md`.
 
+### Tern
+
+`lum tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on every machine: the GitHub Light Colorblind theme, three small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. It does not install Tern itself.
+
+```sh
+lum tern install          # safe to repeat; `--dry-run` shows what it would do
+lum tern status           # what is installed, and which settings differ
+lum tern uninstall        # back to Tern as it comes; the font and your own settings stay
+lum tern config-path
+```
+
+Run it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. `install` puts lum's version over whatever differs, and leaves settings, themes and plugins it does not have alone. To change the setup, change `src/tern/config/`. See `src/tern/README.md`.
+
 ## Build from source
 
 You need Rust installed.

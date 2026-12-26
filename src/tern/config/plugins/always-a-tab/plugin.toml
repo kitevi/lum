@@ -1,0 +1,7 @@
+schema = 1
+id = "always-a-tab"
+name = "Always a tab"
+version = "0.1.0"
+description = "Opens a new tab when the last one closes."
+icon = "terminal"
+window = "window.luau"

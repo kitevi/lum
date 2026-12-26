@@ -94,6 +94,11 @@ pub enum Commands {
         #[usage(subcommand)]
         command: MpvCommand,
     },
+    /// Set up the Tern terminal: settings, a theme, plugins and the font.
+    Tern {
+        #[usage(subcommand)]
+        command: TernCommand,
+    },
     /// Show, set or reset the system volume.
     Vol {
         #[usage(subcommand)]
@@ -536,6 +541,26 @@ pub enum MpvCommand {
     #[usage(effect = "destructive")]
     Uninstall,
     /// Print the path to mpv's config folder.
+    #[usage(effect = "read")]
+    ConfigPath,
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum TernCommand {
+    /// Put lum's settings, theme, plugins and font in place.
+    #[usage(effect = "write")]
+    Install {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Show what is installed, and how Tern's settings differ from lum's.
+    #[usage(effect = "read")]
+    Status,
+    /// Remove lum's settings, theme and plugins; everything else in Tern's folder stays.
+    #[usage(effect = "destructive")]
+    Uninstall,
+    /// Print the path to Tern's config folder.
     #[usage(effect = "read")]
     ConfigPath,
 }

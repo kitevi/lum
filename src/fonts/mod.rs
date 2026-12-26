@@ -16,6 +16,15 @@ pub fn run(command: FontsCommand) -> Result<()> {
     }
 }
 
+/// Whether lum installed `font`, a name of the catalog.
+pub(crate) fn installed(font: &str) -> Result<bool> {
+    Ok(paths::font_install_dir(catalog::lookup_font(font)?)?.exists())
+}
+
+pub(crate) fn install(font: &str) -> Result<()> {
+    install::install_font(catalog::lookup_font(font)?)
+}
+
 fn list() -> Result<()> {
     println!("{:<18} {:<14} DESCRIPTION", "FONT", "STATE");
     for font in catalog::CATALOG {

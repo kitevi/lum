@@ -1,0 +1,8 @@
+schema = 1
+id = "drop-into-app"
+name = "Drop into app"
+version = "0.1.0"
+description = "Sends files dropped on a terminal pane to the app running there instead of opening file blocks."
+icon = "terminal"
+host = "host.luau"
+window = "window.luau"

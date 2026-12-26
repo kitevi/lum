@@ -1,0 +1,7 @@
+schema = 1
+id = "ssh-colors"
+name = "SSH Colors"
+version = "0.1.0"
+description = "Tints the focused pane while ssh is connected to a TEST-* or PROD-* host."
+icon = "terminal"
+window = "window.luau"

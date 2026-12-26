@@ -1,0 +1,2 @@
+# lum writes these into Tern's config folder as they are, the same on every OS.
+src/tern/config/** text eol=lf
