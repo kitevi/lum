@@ -3,7 +3,7 @@ use anyhow::{Context, Result};
 use crate::cli::GitIdCommand;
 
 #[path = "git_id/artifacts.rs"]
-mod artifacts;
+pub(crate) mod artifacts;
 #[path = "git_id/config.rs"]
 pub(crate) mod config;
 #[path = "git_id/credential.rs"]

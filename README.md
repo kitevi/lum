@@ -1,9 +1,10 @@
 # lum
 
-`lum` is a small opinionated CLI toolbox for setting up shell environment variables, installing a curated set of developer tools and desktop apps, listening to internet radio stations or letting lum pick a random one, checking local Git repositories, and managing folder-based Git identities.
+`lum` is a small opinionated CLI toolbox for setting up a new machine and its shell environment variables, installing a curated set of developer tools and desktop apps, listening to internet radio stations or letting lum pick a random one, checking local Git repositories, and managing folder-based Git identities.
 
 The most useful commands for new users are:
 
+- `lum homebrew`, `lum mise` and `lum zsh` — give a Mac lum's apps, command-line tools and shell. Linux and Windows have some of them too. See [Setting up a machine](#setting-up-a-machine).
 - `lum env` — manage API-key-style environment variables and add lum's managed tool directory to your shell `PATH`.
 - `lum apps` — install and update desktop apps like mGBA on Linux, macOS and Windows, and keep their settings.
 - `lum radio random` — play a random built-in station, never the one already playing.
@@ -111,6 +112,8 @@ For zsh, add this to `~/.zshrc`:
 ```sh
 eval "$(lum env init --shell zsh)"
 ```
+
+`lum zsh install` adds it too, with the rest of lum's [zsh configuration](#setting-up-a-machine).
 
 For fish, add this to `~/.config/fish/config.fish`:
 
@@ -331,9 +334,54 @@ On Apple silicon, macOS won't do HiDPI at exactly the monitor's own size, so `on
 
 See `src/display/README.md`.
 
+### Setting up a machine
+
+These set a machine up with lum's apps, command-line tools, zsh configuration and macOS settings. Take the ones you want:
+
+| Command | What it does | Runs on |
+| --- | --- | --- |
+| `lum homebrew install` | makes [Homebrew](https://brew.sh) match lum's list of apps and tools, and installs Homebrew first where there is none | macOS |
+| `lum mise install` | makes [mise](https://mise.jdx.dev) match lum's list of runtimes and command-line tools, such as Node, Java, Go, Rust, ripgrep, Neovim and Claude Code | Linux, macOS and Windows |
+| `lum zsh install` | writes lum's block in `.zprofile` and `.zshrc`: the environment for those tools, VS Code as the editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts | Linux and macOS |
+| `lum macos keyboard` | has a key that is held down repeat, fast and after a short delay | macOS |
+| `lum macos mouse` | sets the speeds of the mouse, and turns pointer acceleration and natural scrolling off | macOS |
+| `lum macos rosetta` | installs Rosetta, which programs made for Intel Macs need on Apple silicon | macOS |
+
+**`lum homebrew install` and `lum mise install` uninstall everything that is not on lum's list**, without asking. `--dry-run`, which all of them have, says beforehand what would change:
+
+```sh
+lum homebrew install --dry-run
+```
+
+A second run of any of them changes nothing. In zsh's files only what is between `# >>> lum >>>` and `# <<< lum <<<` is lum's. The rest is yours, and what you have after the block can change what it sets.
+
+To change what lum has, change `config/` in `src/homebrew/`, `src/mise/` or `src/zsh/` and install lum again. Each of these folders and `src/macos/` has a README.
+
+#### A new Mac
+
+```sh
+curl -fLo lum https://github.com/kitevi/lum/releases/latest/download/lum-macos-aarch64
+chmod +x lum
+./lum zsh install
+./lum homebrew install   # asks for your password
+./lum mise install
+```
+
+Then open a new terminal window for the rest. lum is in `~/.local/bin` by now, so you can delete the one you downloaded.
+
+```sh
+lum macos keyboard
+lum macos mouse
+lum macos rosetta
+lum dotfiles install mpv
+lum dotfiles install tern
+```
+
+Log out and back in for the keyboard and the mouse.
+
 ### Dotfiles
 
-`lum dotfiles` keeps the configuration of [Homebrew](https://brew.sh), [mise](https://mise.jdx.dev), [mpv](https://mpv.io), the [Tern](https://stencil.so/tern) terminal and zsh exactly as lum has it, whatever was there before. It does not install the apps.
+`lum dotfiles` keeps the configuration of [mpv](https://mpv.io) and the [Tern](https://stencil.so/tern) terminal exactly as lum has it, whatever was there before. It does not install the apps; on a Mac `lum homebrew install` does.
 
 **An install replaces the whole configuration.** Settings, keys, scripts, themes and plugins that lum does not have are deleted, without asking and without a copy. `--dry-run` lists them first. What an app keeps for itself, such as history and sessions, stays.
 
@@ -346,52 +394,17 @@ lum dotfiles uninstall mpv           # deletes the configuration, back to mpv's 
 lum dotfiles config-path mpv
 ```
 
-- **Homebrew** (macOS) gets the Brewfile, the list of a Mac's apps and tools. `brew bundle install --global` installs what is on it, and `brew bundle cleanup --global` uninstalls what is not. See `src/dotfiles/homebrew/README.md`.
-- **mise** (Linux, macOS and Windows) gets the list of runtimes and command-line tools: Node, Java, Go, Rust, ripgrep and others, each at its latest version. `mise install` installs them. See `src/dotfiles/mise/README.md`.
 - **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
 - **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, three small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
-- **zsh** (Linux and macOS) gets the environment for the tools above, VS Code as its editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts. Its files are in the home folder, where lum replaces or deletes `.zshenv`, `.zprofile`, `.zshrc`, `.zlogin` and `.zlogout`, and touches nothing else. See `src/dotfiles/zsh/README.md`.
 
 To change a setup, change the app's `config/` in `src/dotfiles/` and install lum again. See `src/dotfiles/README.md`.
-
-#### A new Mac
-
-1. Install Homebrew from [brew.sh](https://brew.sh). lum's `.zprofile` has the lines it asks you to add.
-2. Move lum into `~/.local/bin`, as under [Install](#macos--linux). lum's `.zprofile` puts that folder on your `PATH`.
-3. Have lum write the configuration:
-
-```sh
-for app in homebrew mise mpv zsh; do ~/.local/bin/lum dotfiles install $app; done
-```
-
-4. In a new terminal window, install what is on the lists:
-
-```sh
-brew bundle install --global
-mise install
-```
-
-5. Set up the keyboard and the mouse, then log out and back in:
-
-```sh
-defaults write -g ApplePressAndHoldEnabled -bool false              # a key held down repeats
-defaults write -g KeyRepeat -int 1                                  # fast
-defaults write -g InitialKeyRepeat -int 15                          # after a short delay
-defaults write -g com.apple.mouse.scaling -float 3                  # tracking speed
-defaults write -g com.apple.mouse.linear -bool true                 # no pointer acceleration
-defaults write -g com.apple.mouse.doubleClickThreshold -float 0.15  # double-click speed
-defaults write -g com.apple.scrollwheel.scaling -float 1.7          # scrolling speed
-defaults write -g com.apple.swipescrolldirection -bool false        # no natural scrolling
-```
-
-On Apple silicon, apps built for Intel Macs also need `softwareupdate --install-rosetta`.
 
 ## Build from source
 
 You need Rust installed.
 
 ```sh
-git clone https://github.com/ppowo/lum.git
+git clone https://github.com/kitevi/lum.git
 cd lum
 cargo build --release
 ```

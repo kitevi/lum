@@ -76,15 +76,6 @@ fn dir_in(variable: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Homebrew's config folder, where `brew` itself looks: `homebrew` in $XDG_CONFIG_HOME, else
-/// ~/.homebrew.
-pub(crate) fn homebrew_config_dir() -> Result<PathBuf> {
-    match dir_in("XDG_CONFIG_HOME") {
-        Some(dir) => Ok(dir.join("homebrew")),
-        None => home_path(".homebrew"),
-    }
-}
-
 /// mise's config folder, where mise itself looks: $MISE_CONFIG_DIR, else `mise` in
 /// $XDG_CONFIG_HOME or ~/.config, on macOS and Windows too.
 pub(crate) fn mise_config_dir() -> Result<PathBuf> {

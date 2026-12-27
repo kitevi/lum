@@ -58,7 +58,7 @@ macro_rules! built_in {
         )
     };
 }
-pub(super) use built_in;
+pub(crate) use built_in;
 
 impl Part {
     /// Where the part goes in the config folder: files, or folders with all that is in them.

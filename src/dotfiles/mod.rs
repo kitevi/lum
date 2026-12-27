@@ -2,13 +2,10 @@
 
 pub(crate) mod catalog;
 mod folder;
-mod homebrew;
-mod mise;
 mod mpv;
-mod part;
+pub(crate) mod part;
 mod repository;
 mod tern;
-mod zsh;
 
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
@@ -22,7 +19,7 @@ use part::{Files, Part, Wanted};
 
 pub fn run(command: DotfilesCommand) -> Result<()> {
     match command {
-        DotfilesCommand::Install { app, dry_run } => install_cmd(catalog::lookup(&app)?, dry_run),
+        DotfilesCommand::Install { app, dry_run } => install(catalog::lookup(&app)?, dry_run),
         DotfilesCommand::Status { app: Some(app) } => status_cmd(catalog::lookup(&app)?),
         DotfilesCommand::Status { app: None } => overview_cmd(),
         DotfilesCommand::Uninstall { app } => uninstall_cmd(catalog::lookup(&app)?),
@@ -85,7 +82,8 @@ impl Setup {
     }
 }
 
-fn install_cmd(app: &'static App, dry_run: bool) -> Result<()> {
+/// Have an app's config folder hold lum's configuration and no other.
+pub(crate) fn install(app: &'static App, dry_run: bool) -> Result<()> {
     let setup = Setup::read(app)?;
     let extras = setup.extras();
     let Setup { folder, parts, .. } = setup;
@@ -144,9 +142,6 @@ fn install_cmd(app: &'static App, dry_run: bool) -> Result<()> {
         if which::which(program).is_err() {
             println!("Note: {program} is not on PATH; {note}");
         }
-    }
-    if let Some(then) = app.then.filter(|_| changed && !dry_run) {
-        println!("Note: {then}");
     }
     Ok(())
 }

@@ -89,10 +89,30 @@ pub enum Commands {
         #[usage(subcommand)]
         command: FontsCommand,
     },
-    /// Keep the configuration of Homebrew, mise, mpv, Tern and zsh exactly as lum has it.
+    /// Keep the configuration of mpv and Tern exactly as lum has it.
     Dotfiles {
         #[usage(subcommand)]
         command: DotfilesCommand,
+    },
+    /// Make Homebrew match lum's list of apps and tools for a Mac. (macOS)
+    Homebrew {
+        #[usage(subcommand)]
+        command: HomebrewCommand,
+    },
+    /// Make mise match lum's list of runtimes and command-line tools.
+    Mise {
+        #[usage(subcommand)]
+        command: MiseCommand,
+    },
+    /// Add lum's environment, editor, prompt and shortcuts to zsh. (Linux and macOS)
+    Zsh {
+        #[usage(subcommand)]
+        command: ZshCommand,
+    },
+    /// Set the keyboard and the mouse the way lum has them, and install Rosetta. (macOS)
+    Macos {
+        #[usage(subcommand)]
+        command: MacosCommand,
     },
     /// Show, set or reset the system volume.
     Vol {
@@ -538,6 +558,64 @@ pub enum DotfilesCommand {
         /// App name, as `lum dotfiles status` shows it.
         #[usage(complete = complete::dotfiles)]
         app: String,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum HomebrewCommand {
+    /// Install what is missing, Homebrew included, and uninstall what is not on the list.
+    #[usage(effect = "destructive")]
+    Install {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum MiseCommand {
+    /// Install what is missing, and uninstall what is not on the list.
+    #[usage(effect = "destructive")]
+    Install {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum ZshCommand {
+    /// Write lum's block in .zprofile and .zshrc. The rest of both files stays as it is.
+    #[usage(effect = "write")]
+    Install {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum MacosCommand {
+    /// Have a key that is held down repeat, fast and after a short delay.
+    #[usage(effect = "write")]
+    Keyboard {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Set the speeds of the mouse, and turn pointer acceleration and natural scrolling off.
+    #[usage(effect = "write")]
+    Mouse {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Install Rosetta, which programs made for Intel Macs need on Apple silicon.
+    #[usage(effect = "write")]
+    Rosetta {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
     },
 }
 

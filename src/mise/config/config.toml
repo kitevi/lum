@@ -1,4 +1,5 @@
-# Written by lum: `lum dotfiles install mise` puts its own version back over any change.
+# `lum mise install` writes this file anew, and uninstalls all that is not in it. A tool that is to
+# stay goes into src/mise/config/config.toml in lum's repository.
 
 [settings]
 # Take a version as soon as it is out.
@@ -17,5 +18,11 @@ jq = "latest"
 yq = "latest"
 typst = "latest"
 gh = "latest"
+neovim = "latest"
+starship = "latest"
+"conda:htop" = { version = "latest", os = ["linux", "macos"] }
+mole = { version = "latest", os = ["macos"] }
+# Claude Code. It leaves its updates to mise.
+claude = "latest"
 # pi, the coding agent. lum's .zshrc has `pi update` go through mise.
 "npm:@earendil-works/pi-coding-agent" = "latest"

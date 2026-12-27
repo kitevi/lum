@@ -1,0 +1,24 @@
+# Apps and tools for a Mac. `lum homebrew install` installs what is missing, and uninstalls all that
+# is not in here. What mise can install is in src/mise/config/config.toml.
+
+brew "bash"
+brew "mise"
+# Comes with ffmpeg, ffplay and yt-dlp, which `lum radio` and `lum yt` need too.
+brew "mpv"
+brew "yt-dlp"
+
+cask "appcleaner"
+cask "cyberduck"
+cask "grok-bot"
+cask "iina"
+cask "keka"
+cask "librewolf"
+cask "music-decoy"
+cask "onyx"
+# Tern, the terminal. The formula named tern is something else.
+cask "stencil-tern"
+cask "visual-studio-code"
+
+cask "crmne/tap/zapfast", trusted: true
+cask "frankea/whisky/whisky", trusted: true
+cask "martonpaulo/tap/windowhop", trusted: true

@@ -2,7 +2,7 @@
 
 `lum dotfiles install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, three plugins and the font. How the command works is in [`../README.md`](../README.md).
 
-The setup is changed in `config/`, not in Tern. Tern itself comes from the package manager or its own installer.
+The setup is changed in `config/`, not in Tern. Tern itself comes from `lum homebrew install` on a Mac, and from the package manager or its own installer elsewhere.
 
 ## Config Folder
 

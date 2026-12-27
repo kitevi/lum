@@ -23,7 +23,6 @@ pub(super) const TERN: App = App {
     description: "Tern, a terminal: settings, a theme, plugins and the font",
     systems: &["linux", "macos", "windows"],
     folder: crate::paths::tern_config_dir,
-    shares_folder: false,
     is_config,
     parts: &[
         Part {
@@ -62,13 +61,16 @@ pub(super) const TERN: App = App {
     font: Some("dmca-sans-serif"),
     programs: &[(
         "tern",
-        "if it is not installed, get it from https://stencil.so/tern.",
+        if cfg!(target_os = "macos") {
+            "if it is not installed, `lum homebrew install` installs it."
+        } else {
+            "if it is not installed, get it from https://stencil.so/tern."
+        },
     )],
     running: Some(Running {
         reload,
         restart: "if Tern is open, run `tern restart` to finish. Programs in it keep running.",
     }),
-    then: None,
 };
 
 /// What Tern reads as configuration. On macOS its state is in the same folder, and so it is with

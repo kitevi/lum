@@ -14,7 +14,6 @@ pub(super) const MPV: App = App {
     description: "mpv, a player for video and images: settings and scripts",
     systems: &["linux", "macos"],
     folder: crate::paths::mpv_config_dir,
-    shares_folder: false,
     is_config,
     parts: &[
         Part {
@@ -87,12 +86,18 @@ pub(super) const MPV: App = App {
     ],
     font: None,
     programs: &[
-        ("mpv", "install it with your package manager."),
+        (
+            "mpv",
+            if cfg!(target_os = "macos") {
+                "`lum homebrew install` installs it."
+            } else {
+                "install it with your package manager."
+            },
+        ),
         ("ffmpeg", "the gallery needs it to make thumbnails."),
         ("python3", "sponsorblock needs it to skip segments."),
     ],
     running: None,
-    then: None,
 };
 
 const THUMBNAILER: &str = "scripts/gallery-thumbgen.lua";

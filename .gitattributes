@@ -1,2 +1,3 @@
-# lum writes these into the apps' config folders as they are, the same on every OS.
+# lum writes these as they are, the same on every OS.
 src/dotfiles/*/config/** text eol=lf
+src/*/config/** text eol=lf

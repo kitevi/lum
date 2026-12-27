@@ -6,7 +6,7 @@
 use std::{
     collections::BTreeMap,
     fs,
-    os::unix::fs::{PermissionsExt, symlink},
+    os::unix::fs::symlink,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -18,11 +18,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 /// The apps lum has on this system, in its order.
-const APPS: &[&str] = if cfg!(target_os = "macos") {
-    &["homebrew", "mise", "mpv", "tern", "zsh"]
-} else {
-    &["mise", "mpv", "tern", "zsh"]
-};
+const APPS: &[&str] = &["mpv", "tern"];
 
 /// The commit every repository is at, and one that comes after it.
 const COMMIT: &str = "0123456789abcdef";
@@ -144,10 +140,8 @@ fn lum(home: &TempDir) -> Command {
         .env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
         .env("XDG_STATE_HOME", home.path().join("state"))
-        .env("MISE_CONFIG_DIR", home.path().join("mise"))
         .env("MPV_HOME", home.path().join("mpv"))
         .env("TERN_CONFIG_DIR", home.path().join("tern"))
-        .env("ZDOTDIR", home.path().join("zsh"))
         .env(
             "LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF",
             home.path().join("missing.zip"),
@@ -157,12 +151,9 @@ fn lum(home: &TempDir) -> Command {
     cmd
 }
 
-/// The config folder of an app, which only for Homebrew has no variable of its own.
+/// The config folder of an app.
 fn app_folder(home: &TempDir, app: &str) -> PathBuf {
-    home.path().join(match app {
-        "homebrew" => "config/homebrew",
-        _ => app,
-    })
+    home.path().join(app)
 }
 
 /// What lum says when it does it.
@@ -247,30 +238,19 @@ fn installed(app: &str) -> Tree {
 /// One of the files lum has for an app.
 fn a_file(app: &str) -> &'static str {
     match app {
-        "homebrew" => "Brewfile",
-        "mise" => "config.toml",
         "mpv" => "input.conf",
-        "zsh" => ".zshrc",
         _ => "settings.json",
     }
 }
 
-/// What an app keeps in its config folder for itself, and for zsh what else is in the home folder.
+/// What an app keeps in its config folder for itself.
 fn state(app: &str) -> Tree {
     let paths: &[&str] = match app {
-        "homebrew" => &["trust.json", "trust.json.lock"],
-        "mise" => &[],
         "mpv" => &[
             "command_history.txt",
             "scripts/sponsorblock_shared/sponsorblock.txt",
             "watch_history.jsonl",
             "watch_later/0A1B",
-        ],
-        "zsh" => &[
-            ".ssh/config",
-            ".zsh_history",
-            ".zshrc.mine",
-            "Documents/.zshrc",
         ],
         _ => &[
             ".lock",
@@ -292,19 +272,6 @@ fn put(file: PathBuf, text: &str) {
 fn messy(app: &str) -> TempDir {
     let home = home();
     let (files, folder_link, file_link, empty): (&[&str], _, _, _) = match app {
-        "homebrew" => (
-            &["Brewfile/a", "services/mine.env"],
-            "livecheck_watchlist.txt",
-            "brew.env",
-            "services/a/b",
-        ),
-        "mise" => (
-            &["config.toml/a", "config.local.toml", "conf.d/mine.toml"],
-            "tasks",
-            "mise.toml",
-            "conf.d/a/b",
-        ),
-        "zsh" => (&[".zshrc", ".zlogin"], ".zlogout", ".zprofile", ".zshenv/a"),
         "mpv" => (
             &[
                 // lum's, with something else in it.
@@ -493,19 +460,6 @@ fn a_dry_run_says_what_an_install_does_and_does_nothing() {
 fn everything_that_is_deleted_is_named() {
     for &app in APPS {
         let deleted: &[&str] = match app {
-            "homebrew" => &[
-                "Brewfile",
-                "brew.env",
-                "livecheck_watchlist.txt",
-                "services",
-            ],
-            "mise" => &[
-                "conf.d",
-                "config.local.toml",
-                "config.toml",
-                "mise.toml",
-                "tasks",
-            ],
             "mpv" => &[
                 ".git",
                 "fonts",
@@ -517,7 +471,6 @@ fn everything_that_is_deleted_is_named() {
                 "scripts/uosc/lib/mine.lua",
                 "shaders",
             ],
-            "zsh" => &[".zlogin", ".zlogout", ".zprofile", ".zshenv"],
             _ => &[
                 "plugins/a",
                 "plugins/always-a-tab",
@@ -717,9 +670,7 @@ fn a_config_folder_that_is_a_link_stays_one() {
         let home = home();
         let (folder, elsewhere) = (app_folder(&home, app), home.path().join("elsewhere"));
         let mine = match app {
-            "homebrew" => "services/mine",
             "tern" => "themes/mine",
-            "zsh" => ".zlogin",
             _ => "mine",
         };
         put(elsewhere.join(mine), "mine");
@@ -753,81 +704,6 @@ fn a_folder_with_more_than_the_app_in_it_is_refused() {
         tree(home.path().join("config")),
         folder_of([("fish/config.fish".into(), "mine".into())])
     );
-}
-
-#[test]
-fn in_the_home_folder_only_the_files_of_zsh_change() {
-    let home = home();
-    let at = |path: &str| home.path().join(path);
-    let mine = [".ssh/config", ".zsh_history", ".zshrc.mine", "notes/.zshrc"];
-    for path in mine.into_iter().chain([".zlogin", "elsewhere/.zshrc"]) {
-        put(at(path), "mine");
-    }
-    symlink(at("elsewhere/.zshrc"), at(".zshrc")).unwrap();
-    let run = |command: &str| {
-        let mut cmd = lum(&home);
-        cmd.env_remove("ZDOTDIR").args([command, "zsh"]);
-        cmd.assert().success();
-        for path in mine.into_iter().chain(["elsewhere/.zshrc"]) {
-            assert_eq!(fs::read_to_string(at(path)).unwrap(), "mine", "{path}");
-        }
-    };
-
-    run("install");
-    assert!(!at(".zshrc").is_symlink() && !at(".zlogin").exists());
-    for (path, text) in installed("zsh") {
-        assert_eq!(fs::read_to_string(home.path().join(path)).unwrap(), text);
-    }
-    run("uninstall");
-    assert!(!at(".zshrc").exists() && !at(".zprofile").exists());
-}
-
-#[test]
-fn zsh_opens_the_editor_that_is_there() {
-    let Ok(zsh) = which::which("zsh") else {
-        eprintln!("skipping zsh execution test: zsh not on PATH");
-        return;
-    };
-    let home = home();
-    run(&home, &["install", "zsh"]);
-    let lum = assert_cmd::cargo::cargo_bin("lum");
-    let bin = home.path().join("bin");
-    let path = std::env::join_paths([&bin, lum.parent().unwrap()]).unwrap();
-
-    // Each program says how it was called. VS Code comes second, and goes first.
-    for (program, said) in [
-        ("nvim", "nvim, nvim, nvim a b\n"),
-        (
-            "code",
-            "code --wait --reuse-window, code --wait --reuse-window, code --reuse-window a b\n",
-        ),
-    ] {
-        put(bin.join(program), "#!/bin/sh\necho \"${0##*/} $*\"");
-        fs::set_permissions(bin.join(program), fs::Permissions::from_mode(0o755)).unwrap();
-        // A login shell that reads no files of its own: the .zprofile would add this system's PATH.
-        Command::new(&zsh)
-            .args(["-f", "-l", "-c"])
-            .arg(r#"source "$ZDOTDIR/.zshrc"; echo "$EDITOR, $VISUAL, $(vim a b)""#)
-            .env("HOME", home.path())
-            .env("ZDOTDIR", home.path().join("zsh"))
-            .env("PATH", &path)
-            .assert()
-            .success()
-            .stdout(said);
-    }
-}
-
-#[test]
-fn what_is_left_to_do_is_said_when_something_changed() {
-    let home = home();
-    for (app, note) in [
-        ("mise", "Note: run `mise install`"),
-        ("zsh", "Note: open a new shell"),
-    ] {
-        assert!(!run(&home, &["install", app, "--dry-run"]).contains(note));
-        assert!(run(&home, &["install", app]).contains(note));
-        assert!(!run(&home, &["install", app]).contains(note));
-    }
 }
 
 #[test]
@@ -939,10 +815,7 @@ fn config_path_is_where_the_app_looks() {
     let home = TempDir::new().unwrap();
     for &app in APPS {
         let (variable, default) = match app {
-            "homebrew" => ("XDG_CONFIG_HOME", ".homebrew"),
-            "mise" => ("MISE_CONFIG_DIR", "config/mise"),
             "mpv" => ("MPV_HOME", "config/mpv"),
-            "zsh" => ("ZDOTDIR", "."),
             _ if cfg!(target_os = "macos") => {
                 ("TERN_CONFIG_DIR", "Library/Application Support/Tern")
             }
@@ -952,7 +825,7 @@ fn config_path_is_where_the_app_looks() {
             run(&home, &["config-path", app]),
             format!("{}\n", app_folder(&home, app).display())
         );
-        let default: PathBuf = home.path().join(default).components().collect();
+        let default = home.path().join(default);
         lum(&home)
             .env_remove(variable)
             .args(["config-path", app])

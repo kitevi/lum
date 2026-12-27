@@ -1,4 +1,5 @@
-# Written by lum: `lum dotfiles install zsh` puts its own version back over any change.
+# `lum zsh install` writes this block anew. The rest of the file is yours, and what comes after the
+# block can change what it sets.
 
 # A shell that is not a login shell has not read .zprofile.
 [[ -o login ]] || source "${ZDOTDIR:-$HOME}/.zprofile"
@@ -27,6 +28,11 @@ if command -v starship >/dev/null 2>&1; then
 fi
 
 alias e='exit'
+
+# Servers seldom know a terminal by its own name, such as xterm-ghostty.
+ssh() {
+	TERM=xterm-256color command ssh "$@"
+}
 
 # mise installs pi, so pi has to update itself through mise. `pi update` updates its packages too.
 export PI_SELF_UPDATE_COMMAND="mise upgrade npm:@earendil-works/pi-coding-agent"

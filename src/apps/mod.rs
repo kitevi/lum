@@ -11,7 +11,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::cli::AppsCommand;
 use catalog::{AppSpec, Build};
@@ -358,6 +358,16 @@ pub(crate) fn run_tool(command: &mut Command) -> Result<String> {
         );
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Run a program that shows its progress itself, and may ask for a password.
+pub(crate) fn run_in_terminal(name: &str, command: &mut Command) -> Result<()> {
+    tracing::info!(?command, "running in the terminal");
+    let status = command
+        .status()
+        .with_context(|| format!("failed to run {name}"))?;
+    ensure!(status.success(), "{name} failed");
+    Ok(())
 }
 
 fn remove_file_if_present(path: &Path) -> Result<()> {

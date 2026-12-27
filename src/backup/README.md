@@ -8,7 +8,7 @@ Running `lum backup create <target>` creates a `.tar.gz` archive, uploads it to 
 
 Running `lum backup restore <target> <code>` downloads `https://isrv.nl/d/<code>` (the code is the id and file name the host returned, e.g. `qa6ghZ5y/roms-backup-Ab12.tar.gz`), verifies it, moves any existing target directory to a timestamped local backup, and extracts the archive into the home directory. Restore keeps the three newest local backups per target.
 
-The former target `bio` is gone, since `lum dotfiles` took its place (ADR-0050). An archive of it can be downloaded from the same address and unpacked by hand.
+The former target `bio` is gone, since `lum homebrew`, `lum mise`, `lum zsh` and `lum macos` took its place (ADR-0051). An archive of it can be downloaded from the same address and unpacked by hand.
 
 Codes from the retired x0.at host cannot be restored: that host no longer accepts connections.
 

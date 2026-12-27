@@ -9,8 +9,11 @@ mod fonts;
 mod git_id;
 mod github;
 mod gitlab;
+mod homebrew;
 mod k1;
 mod logging;
+mod macos;
+mod mise;
 mod paths;
 mod private_file;
 mod radio;
@@ -19,6 +22,7 @@ mod tools;
 mod tray;
 mod vol;
 mod yt;
+mod zsh;
 
 use anyhow::Result;
 use cli::{Cli, Commands};
@@ -63,6 +67,10 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Yt { command } => yt::run(command),
         Commands::Fonts { command } => fonts::run(command),
         Commands::Dotfiles { command } => dotfiles::run(command),
+        Commands::Homebrew { command } => homebrew::run(command),
+        Commands::Mise { command } => mise::run(command),
+        Commands::Zsh { command } => zsh::run(command),
+        Commands::Macos { command } => macos::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),

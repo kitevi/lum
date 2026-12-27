@@ -18,12 +18,16 @@ Before changing a subsystem, read its local README:
 - `src/env/README.md` for the `lum env` subcommand.
 - `src/fonts/README.md` for the `lum fonts` subcommand.
 - `src/git_id/README.md` for the `lum git-id` subcommand.
+- `src/homebrew/README.md` for the `lum homebrew` subcommand.
 - `src/k1/README.md` for the `lum k1` subcommand.
+- `src/macos/README.md` for the `lum macos` subcommand.
+- `src/mise/README.md` for the `lum mise` subcommand.
 - `src/radio/README.md` for the `lum radio` subcommand.
 - `src/repos/README.md` for the `lum repos` subcommand.
 - `src/tools/README.md` for the `lum tools` subcommand.
 - `src/vol/README.md` for the `lum vol` subcommand.
 - `src/yt/README.md` for the `lum yt` subcommand.
+- `src/zsh/README.md` for the `lum zsh` subcommand.
 - `src/tray/README.md` for the tray icon `lum radio` and `lum display` share.
 - `xtask/README.md` for repository maintenance tasks and local installation.
 
