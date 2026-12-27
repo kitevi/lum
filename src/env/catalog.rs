@@ -7,6 +7,7 @@ pub(crate) const ALIASES: &[(&str, &str)] = &[
     ("opencode", "OPENCODE_API_KEY"),
     ("opendesign", "OPENDESIGN_API_KEY"),
     ("openrouter", "OPENROUTER_API_KEY"),
+    ("routerplus", "ROUTERPLUS_API_KEY"),
     ("terr", "TERR_DB_URL"),
 ];
 
