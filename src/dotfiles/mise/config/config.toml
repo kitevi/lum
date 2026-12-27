@@ -1,0 +1,21 @@
+# Written by lum: `lum dotfiles install mise` puts its own version back over any change.
+
+[settings]
+# Take a version as soon as it is out.
+minimum_release_age = "0"
+
+[tools]
+node = "latest"
+java = "latest"
+go = "latest"
+maven = "latest"
+rust = "latest"
+fd = "latest"
+rg = "latest"
+shellcheck = "latest"
+jq = "latest"
+yq = "latest"
+typst = "latest"
+gh = "latest"
+# pi, the coding agent. lum's .zshrc has `pi update` go through mise.
+"npm:@earendil-works/pi-coding-agent" = "latest"

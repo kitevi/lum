@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn url_round_trips_through_code() {
         for url in [
-            "https://isrv.nl/d/qa6ghZ5y/bio-backup-Ab12.tar.gz",
+            "https://isrv.nl/d/qa6ghZ5y/roms-backup-Ab12.tar.gz",
             "https://isrv.nl/d/qa6ghZ5y", // short-URL form: id only
         ] {
             let code = code_from_url(url).expect(url);
@@ -133,8 +133,8 @@ mod tests {
     #[test]
     fn restore_urls_point_at_the_download_host() {
         assert_eq!(
-            restore_url("qa6ghZ5y/bio-backup-Ab12.tar.gz"),
-            "https://isrv.nl/d/qa6ghZ5y/bio-backup-Ab12.tar.gz"
+            restore_url("qa6ghZ5y/roms-backup-Ab12.tar.gz"),
+            "https://isrv.nl/d/qa6ghZ5y/roms-backup-Ab12.tar.gz"
         );
     }
 

@@ -14,7 +14,7 @@ Before changing a subsystem, read its local README:
 - `src/apps/README.md` for the `lum apps` subcommand.
 - `src/backup/README.md` for the `lum backup` subcommand.
 - `src/display/README.md` for the `lum display` subcommand.
-- `src/dotfiles/README.md` for the `lum dotfiles` subcommand, with `src/dotfiles/mpv/README.md` for mpv's configuration and `src/dotfiles/tern/README.md` for Tern's.
+- `src/dotfiles/README.md` for the `lum dotfiles` subcommand, with `src/dotfiles/<app>/README.md` for the configuration of each app.
 - `src/env/README.md` for the `lum env` subcommand.
 - `src/fonts/README.md` for the `lum fonts` subcommand.
 - `src/git_id/README.md` for the `lum git-id` subcommand.

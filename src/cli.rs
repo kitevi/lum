@@ -89,7 +89,7 @@ pub enum Commands {
         #[usage(subcommand)]
         command: FontsCommand,
     },
-    /// Keep the configuration of mpv and Tern exactly as lum has it.
+    /// Keep the configuration of Homebrew, mise, mpv, Tern and zsh exactly as lum has it.
     Dotfiles {
         #[usage(subcommand)]
         command: DotfilesCommand,
@@ -180,8 +180,6 @@ pub enum BackupCommand {
 /// What `lum backup` backs up and restores.
 #[derive(Debug, Clone, Copy, usage_rs::ValueEnum)]
 pub enum BackupTargetName {
-    /// ~/.bio (Linux and macOS).
-    Bio,
     /// ~/ROMs: ROMs and the saves mGBA keeps beside them.
     Roms,
 }

@@ -2,10 +2,13 @@
 
 pub(crate) mod catalog;
 mod folder;
+mod homebrew;
+mod mise;
 mod mpv;
 mod part;
 mod repository;
 mod tern;
+mod zsh;
 
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
@@ -142,6 +145,9 @@ fn install_cmd(app: &'static App, dry_run: bool) -> Result<()> {
             println!("Note: {program} is not on PATH; {note}");
         }
     }
+    if let Some(then) = app.then.filter(|_| changed && !dry_run) {
+        println!("Note: {then}");
+    }
     Ok(())
 }
 
@@ -240,7 +246,7 @@ fn uninstall_cmd(app: &'static App) -> Result<()> {
         folder.delete(path)?;
         println!("\u{2713} Deleted {}", path.display());
     }
-    // Refused while something of the app's own is in there, which is what lum wants.
+    // Refused while something is left in there, which is what lum wants.
     let _ = fs::remove_dir(&folder.path);
     if !reload(app, &folder)? && !extras.is_empty() {
         print_restart(app);

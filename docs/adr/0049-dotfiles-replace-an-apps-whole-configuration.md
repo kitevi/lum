@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Replaces `lum mpv` and `lum tern`, whose ADR-0039 and ADR-0048 are gone. Builds on ADR-0034, which shapes the commands. ADR-0026 and ADR-0027, which own single settings and leave the rest of an app's files to the user, go on for `lum apps` and do not hold here.
+Accepted. Replaces `lum mpv` and `lum tern`, whose ADR-0039 and ADR-0048 are gone. Builds on ADR-0034, which shapes the commands. ADR-0026 and ADR-0027, which own single settings and leave the rest of an app's files to the user, go on for `lum apps` and do not hold here. ADR-0050 adds Homebrew, mise and zsh, and lets zsh share the home folder.
 
 ## Context
 

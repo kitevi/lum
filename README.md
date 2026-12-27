@@ -333,7 +333,7 @@ See `src/display/README.md`.
 
 ### Dotfiles
 
-`lum dotfiles` keeps the configuration of [mpv](https://mpv.io) and the [Tern](https://stencil.so/tern) terminal exactly as lum has it, whatever was there before. It does not install the apps.
+`lum dotfiles` keeps the configuration of [Homebrew](https://brew.sh), [mise](https://mise.jdx.dev), [mpv](https://mpv.io), the [Tern](https://stencil.so/tern) terminal and zsh exactly as lum has it, whatever was there before. It does not install the apps.
 
 **An install replaces the whole configuration.** Settings, keys, scripts, themes and plugins that lum does not have are deleted, without asking and without a copy. `--dry-run` lists them first. What an app keeps for itself, such as history and sessions, stays.
 
@@ -346,10 +346,45 @@ lum dotfiles uninstall mpv           # deletes the configuration, back to mpv's 
 lum dotfiles config-path mpv
 ```
 
+- **Homebrew** (macOS) gets the Brewfile, the list of a Mac's apps and tools. `brew bundle install --global` installs what is on it, and `brew bundle cleanup --global` uninstalls what is not. See `src/dotfiles/homebrew/README.md`.
+- **mise** (Linux, macOS and Windows) gets the list of runtimes and command-line tools: Node, Java, Go, Rust, ripgrep and others, each at its latest version. `mise install` installs them. See `src/dotfiles/mise/README.md`.
 - **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
 - **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, three small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
+- **zsh** (Linux and macOS) gets the environment for the tools above, VS Code as its editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts. Its files are in the home folder, where lum replaces or deletes `.zshenv`, `.zprofile`, `.zshrc`, `.zlogin` and `.zlogout`, and touches nothing else. See `src/dotfiles/zsh/README.md`.
 
 To change a setup, change the app's `config/` in `src/dotfiles/` and install lum again. See `src/dotfiles/README.md`.
+
+#### A new Mac
+
+1. Install Homebrew from [brew.sh](https://brew.sh). lum's `.zprofile` has the lines it asks you to add.
+2. Move lum into `~/.local/bin`, as under [Install](#macos--linux). lum's `.zprofile` puts that folder on your `PATH`.
+3. Have lum write the configuration:
+
+```sh
+for app in homebrew mise mpv zsh; do ~/.local/bin/lum dotfiles install $app; done
+```
+
+4. In a new terminal window, install what is on the lists:
+
+```sh
+brew bundle install --global
+mise install
+```
+
+5. Set up the keyboard and the mouse, then log out and back in:
+
+```sh
+defaults write -g ApplePressAndHoldEnabled -bool false              # a key held down repeats
+defaults write -g KeyRepeat -int 1                                  # fast
+defaults write -g InitialKeyRepeat -int 15                          # after a short delay
+defaults write -g com.apple.mouse.scaling -float 3                  # tracking speed
+defaults write -g com.apple.mouse.linear -bool true                 # no pointer acceleration
+defaults write -g com.apple.mouse.doubleClickThreshold -float 0.15  # double-click speed
+defaults write -g com.apple.scrollwheel.scaling -float 1.7          # scrolling speed
+defaults write -g com.apple.swipescrolldirection -bool false        # no natural scrolling
+```
+
+On Apple silicon, apps built for Intel Macs also need `softwareupdate --install-rosetta`.
 
 ## Build from source
 

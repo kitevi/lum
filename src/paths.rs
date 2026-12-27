@@ -69,11 +69,36 @@ pub(crate) fn apps_state_file() -> Result<PathBuf> {
     config_file("apps-state.json")
 }
 
+/// The folder a variable names, unless it is unset or empty.
+fn dir_in(variable: &str) -> Option<PathBuf> {
+    std::env::var_os(variable)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Homebrew's config folder, where `brew` itself looks: `homebrew` in $XDG_CONFIG_HOME, else
+/// ~/.homebrew.
+pub(crate) fn homebrew_config_dir() -> Result<PathBuf> {
+    match dir_in("XDG_CONFIG_HOME") {
+        Some(dir) => Ok(dir.join("homebrew")),
+        None => home_path(".homebrew"),
+    }
+}
+
+/// mise's config folder, where mise itself looks: $MISE_CONFIG_DIR, else `mise` in
+/// $XDG_CONFIG_HOME or ~/.config, on macOS and Windows too.
+pub(crate) fn mise_config_dir() -> Result<PathBuf> {
+    match dir_in("MISE_CONFIG_DIR") {
+        Some(dir) => Ok(dir),
+        None => Ok(xdg_config_home()?.join("mise")),
+    }
+}
+
 /// mpv's config folder, where mpv itself looks: $MPV_HOME, else `mpv` in $XDG_CONFIG_HOME or
 /// ~/.config, which on macOS is not the Library folder.
 pub(crate) fn mpv_config_dir() -> Result<PathBuf> {
-    match std::env::var_os("MPV_HOME").filter(|dir| !dir.is_empty()) {
-        Some(dir) => Ok(PathBuf::from(dir)),
+    match dir_in("MPV_HOME") {
+        Some(dir) => Ok(dir),
         None => Ok(xdg_config_home()?.join("mpv")),
     }
 }
@@ -81,13 +106,18 @@ pub(crate) fn mpv_config_dir() -> Result<PathBuf> {
 /// Tern's config folder, where Tern itself looks: $TERN_CONFIG_DIR, else `Tern` in the user's
 /// application data on macOS and Windows, and `tern` in $XDG_CONFIG_HOME or ~/.config elsewhere.
 pub(crate) fn tern_config_dir() -> Result<PathBuf> {
-    match std::env::var_os("TERN_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
-        Some(dir) => Ok(PathBuf::from(dir)),
+    match dir_in("TERN_CONFIG_DIR") {
+        Some(dir) => Ok(dir),
         None if cfg!(any(target_os = "macos", windows)) => {
             Ok(base_dirs()?.config_dir().join("Tern"))
         }
         None => Ok(xdg_config_home()?.join("tern")),
     }
+}
+
+/// Where zsh looks for its startup files: $ZDOTDIR, else the home folder itself.
+pub(crate) fn zsh_config_dir() -> Result<PathBuf> {
+    dir_in("ZDOTDIR").map_or_else(home_dir, Ok)
 }
 
 /// Install root for "lum apps": $LUM_APPS_DIR, else the per-user apps folder

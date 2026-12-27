@@ -13,7 +13,7 @@ Two gaps showed in that path:
 
 ## Decision
 
-lum never downloads yt-dlp, ffmpeg or ffplay. It looks each one up on `PATH` with `which`, as it does for git and brdump (ADR-0035), and a command that needs a missing one fails before it does anything:
+lum never downloads yt-dlp, ffmpeg or ffplay. It looks each one up on `PATH` with `which`, as it does for git, and a command that needs a missing one fails before it does anything:
 
 - Every `lum yt` command needs yt-dlp.
 - `lum yt video` also needs ffmpeg. `audio`, `album` and `rss` do not.

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::{mpv::MPV, part::Part, tern::TERN};
+use super::{homebrew::HOMEBREW, mise::MISE, mpv::MPV, part::Part, tern::TERN, zsh::ZSH};
 
 /// An app and its whole configuration. Adding one to lum is adding one of these to `APPS`.
 pub(crate) struct App {
@@ -14,6 +14,9 @@ pub(crate) struct App {
     pub systems: &'static [&'static str],
     /// The config folder, where the app itself looks for it.
     pub folder: fn() -> Result<PathBuf>,
+    /// Whether that folder holds more than the app's own, as the home folder does for zsh. Then
+    /// `is_config` has to name the app's files one by one.
+    pub shares_folder: bool,
     /// Whether a path in the config folder is configuration, all of which is lum's. The rest is
     /// what the app keeps there for itself, and lum never touches it.
     pub is_config: fn(&Path) -> bool,
@@ -25,6 +28,8 @@ pub(crate) struct App {
     pub programs: &'static [(&'static str, &'static str)],
     /// For an app that keeps its configuration in memory while it runs.
     pub running: Option<Running>,
+    /// What is left for the user to do after an install that changed something.
+    pub then: Option<&'static str>,
 }
 
 pub(crate) struct Running {
@@ -34,7 +39,7 @@ pub(crate) struct Running {
     pub restart: &'static str,
 }
 
-const APPS: &[App] = &[MPV, TERN];
+const APPS: &[App] = &[HOMEBREW, MISE, MPV, TERN, ZSH];
 
 /// The apps lum has for this system.
 pub(crate) fn apps() -> impl Iterator<Item = &'static App> {
@@ -54,6 +59,22 @@ mod tests {
 
     use super::*;
     use crate::dotfiles::part::Source;
+
+    #[test]
+    fn an_app_that_shares_its_folder_leaves_the_rest_of_it_alone() {
+        for app in APPS.iter().filter(|app| app.shares_folder) {
+            for path in [
+                "",
+                ".config",
+                ".ssh/id_ed25519",
+                "Documents",
+                ".zsh_history",
+            ] {
+                let is_config = (app.is_config)(Path::new(path));
+                assert!(!is_config, "lum would delete {path:?} for {}", app.name);
+            }
+        }
+    }
 
     #[test]
     fn what_lum_puts_in_place_is_configuration() {

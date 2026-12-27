@@ -30,9 +30,8 @@ The install task:
 
 Without `PREFIX`, choose the first preferred directory that appears in `PATH`:
 
-1. `$HOME/.bio/bin`
-2. `$HOME/.local/bin`
-3. `$HOME/bin`
+1. `$HOME/.local/bin`
+2. `$HOME/bin`
 
 If none are present in `PATH`, fall back to the first existing user directory among:
 
@@ -48,9 +47,8 @@ With `PREFIX`, install to `PREFIX/bin`. `PREFIX` must be absolute, inside the us
 
 On Windows, the same preferred user-bin names are checked under `%USERPROFILE%`:
 
-1. `%USERPROFILE%\.bio\bin`
-2. `%USERPROFILE%\.local\bin`
-3. `%USERPROFILE%\bin`
+1. `%USERPROFILE%\.local\bin`
+2. `%USERPROFILE%\bin`
 
 These are usually not present in `PATH` on a default Windows machine. In that case, `cargo local-install` intentionally falls back to Desktop, Downloads, or the home directory and prints warnings that the command may not be directly runnable.
 

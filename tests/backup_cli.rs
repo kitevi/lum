@@ -17,40 +17,30 @@ fn backup_creates_and_restores() {
 }
 
 #[test]
-fn backup_targets_are_bio_and_roms() {
+fn backup_has_the_roms_for_its_only_target() {
     lum()
         .args(["backup", "create", "--help"])
         .assert()
         .success()
-        .stdout(predicates::str::contains("bio"))
         .stdout(predicates::str::contains("roms"))
-        .stdout(predicates::str::contains("openemu").not());
+        .stdout(predicates::str::contains("bio").not());
 }
 
 #[test]
 fn backup_rejects_an_unknown_target() {
-    lum()
-        .args(["backup", "create", "openemu"])
-        .assert()
-        .code(2)
-        .stderr(predicates::str::contains("invalid value"));
+    // Both used to be one.
+    for target in ["bio", "openemu"] {
+        lum()
+            .args(["backup", "create", target])
+            .assert()
+            .code(2)
+            .stderr(predicates::str::contains("invalid value"));
+    }
 }
 
 #[test]
 fn backup_restore_needs_a_code() {
     lum().args(["backup", "restore", "roms"]).assert().code(2);
-}
-
-#[test]
-fn backup_create_bio_reports_missing_source_directory() {
-    let home = tempfile::TempDir::new().unwrap();
-
-    lum()
-        .env("HOME", home.path())
-        .args(["backup", "create", "bio"])
-        .assert()
-        .failure()
-        .stderr(predicates::str::contains("bio directory not found"));
 }
 
 #[test]

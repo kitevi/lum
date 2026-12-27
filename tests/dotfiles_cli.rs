@@ -6,7 +6,7 @@
 use std::{
     collections::BTreeMap,
     fs,
-    os::unix::fs::symlink,
+    os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -17,7 +17,12 @@ use predicates::str::{contains, is_match};
 use serde_json::Value;
 use tempfile::TempDir;
 
-const APPS: [&str; 2] = ["mpv", "tern"];
+/// The apps lum has on this system, in its order.
+const APPS: &[&str] = if cfg!(target_os = "macos") {
+    &["homebrew", "mise", "mpv", "tern", "zsh"]
+} else {
+    &["mise", "mpv", "tern", "zsh"]
+};
 
 /// The commit every repository is at, and one that comes after it.
 const COMMIT: &str = "0123456789abcdef";
@@ -139,8 +144,10 @@ fn lum(home: &TempDir) -> Command {
         .env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
         .env("XDG_STATE_HOME", home.path().join("state"))
+        .env("MISE_CONFIG_DIR", home.path().join("mise"))
         .env("MPV_HOME", home.path().join("mpv"))
         .env("TERN_CONFIG_DIR", home.path().join("tern"))
+        .env("ZDOTDIR", home.path().join("zsh"))
         .env(
             "LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF",
             home.path().join("missing.zip"),
@@ -148,6 +155,14 @@ fn lum(home: &TempDir) -> Command {
         .env_remove("TERN_PANE")
         .arg("dotfiles");
     cmd
+}
+
+/// The config folder of an app, which only for Homebrew has no variable of its own.
+fn app_folder(home: &TempDir, app: &str) -> PathBuf {
+    home.path().join(match app {
+        "homebrew" => "config/homebrew",
+        _ => app,
+    })
 }
 
 /// What lum says when it does it.
@@ -229,23 +244,42 @@ fn installed(app: &str) -> Tree {
     folder_of(files)
 }
 
-/// What an app keeps in its config folder for itself.
+/// One of the files lum has for an app.
+fn a_file(app: &str) -> &'static str {
+    match app {
+        "homebrew" => "Brewfile",
+        "mise" => "config.toml",
+        "mpv" => "input.conf",
+        "zsh" => ".zshrc",
+        _ => "settings.json",
+    }
+}
+
+/// What an app keeps in its config folder for itself, and for zsh what else is in the home folder.
 fn state(app: &str) -> Tree {
-    let paths = match app {
-        "mpv" => [
+    let paths: &[&str] = match app {
+        "homebrew" => &["trust.json", "trust.json.lock"],
+        "mise" => &[],
+        "mpv" => &[
             "command_history.txt",
             "scripts/sponsorblock_shared/sponsorblock.txt",
             "watch_history.jsonl",
             "watch_later/0A1B",
         ],
-        _ => [
+        "zsh" => &[
+            ".ssh/config",
+            ".zsh_history",
+            ".zshrc.mine",
+            "Documents/.zshrc",
+        ],
+        _ => &[
             ".lock",
             "files.json",
             "sessions/1/log",
             "settings.json.before",
         ],
     };
-    folder_of(paths.map(|path| (path.into(), "mine".into())))
+    folder_of(paths.iter().map(|path| (path.into(), "mine".into())))
 }
 
 fn put(file: PathBuf, text: &str) {
@@ -257,9 +291,22 @@ fn put(file: PathBuf, text: &str) {
 /// state among it.
 fn messy(app: &str) -> TempDir {
     let home = home();
-    let (files, folder_link, file_link, empty) = match app {
+    let (files, folder_link, file_link, empty): (&[&str], _, _, _) = match app {
+        "homebrew" => (
+            &["Brewfile/a", "services/mine.env"],
+            "livecheck_watchlist.txt",
+            "brew.env",
+            "services/a/b",
+        ),
+        "mise" => (
+            &["config.toml/a", "config.local.toml", "conf.d/mine.toml"],
+            "tasks",
+            "mise.toml",
+            "conf.d/a/b",
+        ),
+        "zsh" => (&[".zshrc", ".zlogin"], ".zlogout", ".zprofile", ".zshenv/a"),
         "mpv" => (
-            [
+            &[
                 // lum's, with something else in it.
                 "mpv.conf",
                 "scripts/uosc/main.lua",
@@ -277,7 +324,7 @@ fn messy(app: &str) -> TempDir {
             "script-modules/a/b",
         ),
         _ => (
-            [
+            &[
                 "settings.json",
                 "plugins/ssh-colors/window.luau",
                 "plugins/ssh-colors/plugin.toml/a",
@@ -292,8 +339,8 @@ fn messy(app: &str) -> TempDir {
             "plugins/a/b",
         ),
     };
-    let folder = home.path().join(app);
-    let mine = files.map(PathBuf::from).into_iter();
+    let folder = app_folder(&home, app);
+    let mine = files.iter().map(PathBuf::from);
     let state = state(app).into_iter().filter(|(_, text)| text == "mine");
     for path in mine.chain(state.map(|(path, _)| path)) {
         put(folder.join(path), "mine");
@@ -316,42 +363,38 @@ fn assert_elsewhere_is_untouched(home: &TempDir) {
 
 #[test]
 fn an_install_ends_the_same_whatever_was_there() {
-    for app in APPS {
+    for &app in APPS {
         let home = home();
         run(&home, &["install", app]);
         let mut expected = installed(app);
-        assert_eq!(tree(home.path().join(app)), expected);
+        assert_eq!(tree(app_folder(&home, app)), expected);
 
         // A link to the very same file, which may change behind lum's back.
-        let name = if app == "mpv" {
-            "input.conf"
-        } else {
-            "settings.json"
-        };
-        let (file, moved) = (home.path().join(app).join(name), home.path().join(name));
+        let name = a_file(app);
+        let (file, moved) = (app_folder(&home, app).join(name), home.path().join(name));
         fs::rename(&file, &moved).unwrap();
         symlink(&moved, &file).unwrap();
         run(&home, &["install", app]);
-        assert_eq!(tree(home.path().join(app)), expected);
+        assert_eq!(tree(app_folder(&home, app)), expected);
 
         let home = messy(app);
         run(&home, &["install", app]);
         expected.extend(state(app));
-        assert_eq!(tree(home.path().join(app)), expected);
+        assert_eq!(tree(app_folder(&home, app)), expected);
         assert_elsewhere_is_untouched(&home);
     }
 }
 
 #[test]
 fn a_second_install_changes_nothing() {
-    for app in APPS {
+    for &app in APPS {
         let home = home();
         run(&home, &["install", app]);
         // The folders' times too, which a file that comes and goes would change.
         let times = || {
             let files = installed(app).into_keys();
             files
-                .map(|path| fs::metadata(home.path().join(app).join(path)).unwrap())
+                .map(|path| fs::metadata(app_folder(&home, app).join(path)).unwrap())
                 .map(|metadata| metadata.modified().unwrap())
                 .collect::<Vec<_>>()
         };
@@ -380,7 +423,7 @@ fn every_install_brings_the_newest_scripts() {
     publish(&home, name, NEWER, files);
 
     let said = run(&home, &["status"]);
-    assert!(said.starts_with("mpv:               outdated\n"), "{said}");
+    assert!(said.contains("mpv:               outdated\n"), "{said}");
     let said = run(&home, &["status", "mpv"]);
     let differs = "settings:          installed\n\
                    uosc:              outdated (newest: 89abcde)\n\
@@ -423,11 +466,11 @@ fn a_script_cannot_replace_what_an_app_keeps_for_itself() {
 
 #[test]
 fn a_dry_run_says_what_an_install_does_and_does_nothing() {
-    for app in APPS {
+    for &app in APPS {
         let home = messy(app);
-        let before = tree(home.path().join(app));
+        let before = tree(app_folder(&home, app));
         let said = run(&home, &["install", app, "--dry-run"]);
-        assert_eq!(tree(home.path().join(app)), before);
+        assert_eq!(tree(app_folder(&home, app)), before);
 
         let would = said.lines().filter_map(|line| {
             let (what, does) = line.strip_prefix("• ")?.split_once(": would ")?;
@@ -448,40 +491,56 @@ fn a_dry_run_says_what_an_install_does_and_does_nothing() {
 
 #[test]
 fn everything_that_is_deleted_is_named() {
-    let mpv = [
-        ".git",
-        "fonts",
-        "input.conf",
-        "script-modules/a",
-        "script-opts",
-        "scripts/mine.lua",
-        "scripts/thumbfast.lua",
-        "scripts/uosc/lib/mine.lua",
-        "shaders",
-    ];
-    let tern = [
-        "plugins/a",
-        "plugins/always-a-tab",
-        "plugins/drop-into-app",
-        "plugins/mine",
-        "plugins/ssh-colors/lib",
-        "plugins/ssh-colors/plugin.toml",
-        "syntaxes",
-        "themes/.mine.css",
-        "themes/github-light-colorblind.css",
-    ];
-    for (app, deleted) in APPS.into_iter().zip([mpv, tern]) {
+    for &app in APPS {
+        let deleted: &[&str] = match app {
+            "homebrew" => &[
+                "Brewfile",
+                "brew.env",
+                "livecheck_watchlist.txt",
+                "services",
+            ],
+            "mise" => &[
+                "conf.d",
+                "config.local.toml",
+                "config.toml",
+                "mise.toml",
+                "tasks",
+            ],
+            "mpv" => &[
+                ".git",
+                "fonts",
+                "input.conf",
+                "script-modules/a",
+                "script-opts",
+                "scripts/mine.lua",
+                "scripts/thumbfast.lua",
+                "scripts/uosc/lib/mine.lua",
+                "shaders",
+            ],
+            "zsh" => &[".zlogin", ".zlogout", ".zprofile", ".zshenv"],
+            _ => &[
+                "plugins/a",
+                "plugins/always-a-tab",
+                "plugins/drop-into-app",
+                "plugins/mine",
+                "plugins/ssh-colors/lib",
+                "plugins/ssh-colors/plugin.toml",
+                "syntaxes",
+                "themes/.mine.css",
+                "themes/github-light-colorblind.css",
+            ],
+        };
         let home = messy(app);
         let status = run(&home, &["status", app]);
         let (_, named) = status.split_once("To delete:         ").expect(&status);
         let named = named.lines().next().unwrap().split(", ");
-        assert!(named.eq(deleted), "{status}");
+        assert!(named.eq(deleted.iter().copied()), "{status}");
 
         let said = run(&home, &["install", app]);
         let named = said
             .lines()
             .filter_map(|line| line.strip_prefix("✓ Deleted "));
-        assert!(named.eq(deleted), "{said}");
+        assert!(named.eq(deleted.iter().copied()), "{said}");
     }
 }
 
@@ -520,12 +579,9 @@ fn without_the_network_status_says_what_it_can() {
     }
     // It may belong to uosc.
     put(home.path().join("mpv/scripts/uosc/mine.lua"), "-- mine");
-    assert_eq!(
-        run(&home, &["status"]),
-        "mpv:               unknown\n\
-         tern:              not installed\n\
-         Run `lum dotfiles status <app>` to see more.\n"
-    );
+    let said = run(&home, &["status"]);
+    let states = "mpv:               unknown\ntern:              not installed\n";
+    assert!(said.contains(states), "{said}");
     let said = run(&home, &["status", "mpv"]);
     let differs = "settings:          installed\n\
                    uosc:              unknown (failed to download ";
@@ -538,7 +594,7 @@ fn without_the_network_status_says_what_it_can() {
     // What is not there, and what belongs to nothing, is known all the same.
     fs::remove_file(home.path().join("mpv/scripts/thumbfast.lua")).unwrap();
     let said = run(&home, &["status"]);
-    assert!(said.starts_with("mpv:               outdated\n"), "{said}");
+    assert!(said.contains("mpv:               outdated\n"), "{said}");
     put(home.path().join("mpv/scripts/mine.lua"), "-- mine");
     let said = run(&home, &["status", "mpv"]);
     assert!(
@@ -553,19 +609,18 @@ fn without_the_network_status_says_what_it_can() {
 #[test]
 fn status_tells_what_an_install_would_change() {
     let home = home();
+    let all = |state: &str| {
+        let line = |app| format!("{:<18} {state}\n", format!("{app}:"));
+        APPS.iter().map(line).collect::<String>()
+    };
     assert_eq!(
         run(&home, &["status"]),
-        "mpv:               not installed\n\
-         tern:              not installed\n\
-         Run `lum dotfiles status <app>` to see more.\n"
+        all("not installed") + "Run `lum dotfiles status <app>` to see more.\n"
     );
-    for app in APPS {
+    for &app in APPS {
         run(&home, &["install", app]);
     }
-    assert_eq!(
-        run(&home, &["status"]),
-        "mpv:               installed\ntern:              installed\n"
-    );
+    assert_eq!(run(&home, &["status"]), all("installed"));
 
     put(home.path().join("mpv/input.conf"), "q quit");
     put(home.path().join("mpv/scripts/uosc/mine.lua"), "-- mine");
@@ -574,7 +629,7 @@ fn status_tells_what_an_install_would_change() {
     put(home.path().join("tern/syntaxes/mine.json"), "{}");
     let said = run(&home, &["status"]);
     assert!(
-        said.starts_with("mpv:               outdated\ntern:              outdated\n"),
+        said.contains("mpv:               outdated\ntern:              outdated\n"),
         "{said}"
     );
     let said = run(&home, &["status", "mpv"]);
@@ -640,16 +695,16 @@ fn settings_count_by_what_they_say_and_not_by_how() {
 
 #[test]
 fn an_uninstall_deletes_the_configuration_whoever_wrote_it() {
-    for app in APPS {
+    for &app in APPS {
         let home = messy(app);
         run(&home, &["uninstall", app]);
-        assert_eq!(tree(home.path().join(app)), state(app));
+        assert_eq!(tree(app_folder(&home, app)), state(app));
         assert_elsewhere_is_untouched(&home);
 
         let home = self::home();
         run(&home, &["install", app]);
         run(&home, &["uninstall", app]);
-        assert!(!home.path().join(app).exists(), "an empty folder goes too");
+        assert!(!app_folder(&home, app).exists(), "an empty folder goes too");
         assert!(font_dir(&home).exists());
         let said = run(&home, &["uninstall", app]);
         assert!(said.contains(&format!("• {app}: not installed")), "{said}");
@@ -658,13 +713,17 @@ fn an_uninstall_deletes_the_configuration_whoever_wrote_it() {
 
 #[test]
 fn a_config_folder_that_is_a_link_stays_one() {
-    for app in APPS {
+    for &app in APPS {
         let home = home();
-        let (folder, elsewhere) = (home.path().join(app), home.path().join("elsewhere"));
-        put(
-            elsewhere.join(if app == "mpv" { "mine" } else { "themes/mine" }),
-            "mine",
-        );
+        let (folder, elsewhere) = (app_folder(&home, app), home.path().join("elsewhere"));
+        let mine = match app {
+            "homebrew" => "services/mine",
+            "tern" => "themes/mine",
+            "zsh" => ".zlogin",
+            _ => "mine",
+        };
+        put(elsewhere.join(mine), "mine");
+        fs::create_dir_all(folder.parent().unwrap()).unwrap();
         symlink(&elsewhere, &folder).unwrap();
 
         run(&home, &["install", app]);
@@ -694,6 +753,81 @@ fn a_folder_with_more_than_the_app_in_it_is_refused() {
         tree(home.path().join("config")),
         folder_of([("fish/config.fish".into(), "mine".into())])
     );
+}
+
+#[test]
+fn in_the_home_folder_only_the_files_of_zsh_change() {
+    let home = home();
+    let at = |path: &str| home.path().join(path);
+    let mine = [".ssh/config", ".zsh_history", ".zshrc.mine", "notes/.zshrc"];
+    for path in mine.into_iter().chain([".zlogin", "elsewhere/.zshrc"]) {
+        put(at(path), "mine");
+    }
+    symlink(at("elsewhere/.zshrc"), at(".zshrc")).unwrap();
+    let run = |command: &str| {
+        let mut cmd = lum(&home);
+        cmd.env_remove("ZDOTDIR").args([command, "zsh"]);
+        cmd.assert().success();
+        for path in mine.into_iter().chain(["elsewhere/.zshrc"]) {
+            assert_eq!(fs::read_to_string(at(path)).unwrap(), "mine", "{path}");
+        }
+    };
+
+    run("install");
+    assert!(!at(".zshrc").is_symlink() && !at(".zlogin").exists());
+    for (path, text) in installed("zsh") {
+        assert_eq!(fs::read_to_string(home.path().join(path)).unwrap(), text);
+    }
+    run("uninstall");
+    assert!(!at(".zshrc").exists() && !at(".zprofile").exists());
+}
+
+#[test]
+fn zsh_opens_the_editor_that_is_there() {
+    let Ok(zsh) = which::which("zsh") else {
+        eprintln!("skipping zsh execution test: zsh not on PATH");
+        return;
+    };
+    let home = home();
+    run(&home, &["install", "zsh"]);
+    let lum = assert_cmd::cargo::cargo_bin("lum");
+    let bin = home.path().join("bin");
+    let path = std::env::join_paths([&bin, lum.parent().unwrap()]).unwrap();
+
+    // Each program says how it was called. VS Code comes second, and goes first.
+    for (program, said) in [
+        ("nvim", "nvim, nvim, nvim a b\n"),
+        (
+            "code",
+            "code --wait --reuse-window, code --wait --reuse-window, code --reuse-window a b\n",
+        ),
+    ] {
+        put(bin.join(program), "#!/bin/sh\necho \"${0##*/} $*\"");
+        fs::set_permissions(bin.join(program), fs::Permissions::from_mode(0o755)).unwrap();
+        // A login shell that reads no files of its own: the .zprofile would add this system's PATH.
+        Command::new(&zsh)
+            .args(["-f", "-l", "-c"])
+            .arg(r#"source "$ZDOTDIR/.zshrc"; echo "$EDITOR, $VISUAL, $(vim a b)""#)
+            .env("HOME", home.path())
+            .env("ZDOTDIR", home.path().join("zsh"))
+            .env("PATH", &path)
+            .assert()
+            .success()
+            .stdout(said);
+    }
+}
+
+#[test]
+fn what_is_left_to_do_is_said_when_something_changed() {
+    let home = home();
+    for (app, note) in [
+        ("mise", "Note: run `mise install`"),
+        ("zsh", "Note: open a new shell"),
+    ] {
+        assert!(!run(&home, &["install", app, "--dry-run"]).contains(note));
+        assert!(run(&home, &["install", app]).contains(note));
+        assert!(!run(&home, &["install", app]).contains(note));
+    }
 }
 
 #[test]
@@ -803,26 +937,28 @@ fn a_tern_window_out_of_sight_does_not_hold_lum_up() {
 #[test]
 fn config_path_is_where_the_app_looks() {
     let home = TempDir::new().unwrap();
-    let default = if cfg!(target_os = "macos") {
-        "Library/Application Support/Tern"
-    } else {
-        "config/tern"
-    };
-    for (app, variable, default) in [
-        ("mpv", "MPV_HOME", "config/mpv"),
-        ("tern", "TERN_CONFIG_DIR", default),
-    ] {
-        let folder = home.path().join(app);
+    for &app in APPS {
+        let (variable, default) = match app {
+            "homebrew" => ("XDG_CONFIG_HOME", ".homebrew"),
+            "mise" => ("MISE_CONFIG_DIR", "config/mise"),
+            "mpv" => ("MPV_HOME", "config/mpv"),
+            "zsh" => ("ZDOTDIR", "."),
+            _ if cfg!(target_os = "macos") => {
+                ("TERN_CONFIG_DIR", "Library/Application Support/Tern")
+            }
+            _ => ("TERN_CONFIG_DIR", "config/tern"),
+        };
         assert_eq!(
             run(&home, &["config-path", app]),
-            format!("{}\n", folder.display())
+            format!("{}\n", app_folder(&home, app).display())
         );
+        let default: PathBuf = home.path().join(default).components().collect();
         lum(&home)
             .env_remove(variable)
             .args(["config-path", app])
             .assert()
             .success()
-            .stdout(format!("{}\n", home.path().join(default).display()));
+            .stdout(format!("{}\n", default.display()));
     }
 }
 
@@ -834,7 +970,10 @@ fn an_app_lum_does_not_have_is_an_error_that_names_the_ones_it_has() {
             .args([command, "vim"])
             .assert()
             .code(1)
-            .stderr(contains(r#"unknown app "vim" (available: mpv, tern)"#));
+            .stderr(contains(format!(
+                r#"unknown app "vim" (available: {})"#,
+                APPS.join(", ")
+            )));
     }
     lum(&home)
         .assert()

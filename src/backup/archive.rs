@@ -186,7 +186,7 @@ fn should_exclude(path: &Path, archive_path: &Path, exclude_set: &GlobSet) -> bo
 
 #[cfg(test)]
 mod tests {
-    use super::super::target::BIO;
+    use super::super::target::ROMS;
 
     use super::*;
 
@@ -243,13 +243,13 @@ mod tests {
         build_test_archive(
             &archive,
             &[
-                (".bio/keep.txt", None, b"data"),
+                ("ROMs/keep.txt", None, b"data"),
                 (".zshrc", None, b"pwned\n"),
                 (".ssh/authorized_keys", None, b"ssh-ed25519 attacker\n"),
             ],
         );
-        let error = verify_tar_gz(&archive, BIO).unwrap_err();
-        assert!(error.to_string().contains("outside the .bio directory"));
+        let error = verify_tar_gz(&archive, ROMS).unwrap_err();
+        assert!(error.to_string().contains("outside the ROMs directory"));
     }
 
     #[test]
@@ -258,9 +258,9 @@ mod tests {
         let archive = dir.path().join("escape.tar.gz");
         build_raw_tar_gz(
             &archive,
-            &[(".bio/keep.txt", b"data"), (".bio/../.zshrc", b"pwned\n")],
+            &[("ROMs/keep.txt", b"data"), ("ROMs/../.zshrc", b"pwned\n")],
         );
-        let error = verify_tar_gz(&archive, BIO).unwrap_err();
+        let error = verify_tar_gz(&archive, ROMS).unwrap_err();
         assert!(error.to_string().contains("refusing to restore"));
     }
 
@@ -269,8 +269,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let archive = dir.path().join("other.tar.gz");
         build_raw_tar_gz(&archive, &[("unrelated/file.txt", b"x")]);
-        let error = verify_tar_gz(&archive, BIO).unwrap_err();
-        assert!(error.to_string().contains("outside the .bio directory"));
+        let error = verify_tar_gz(&archive, ROMS).unwrap_err();
+        assert!(error.to_string().contains("outside the ROMs directory"));
     }
 
     #[test]
@@ -278,11 +278,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let archive = dir.path().join("empty.tar.gz");
         build_raw_tar_gz(&archive, &[]);
-        let error = verify_tar_gz(&archive, BIO).unwrap_err();
+        let error = verify_tar_gz(&archive, ROMS).unwrap_err();
         assert!(
             error
                 .to_string()
-                .contains("does not contain a .bio directory")
+                .contains("does not contain a ROMs directory")
         );
     }
 
@@ -290,16 +290,16 @@ mod tests {
     fn verify_accepts_own_backups_and_dot_slash_paths() {
         let home_dir = tempfile::tempdir().unwrap();
         let home = home_dir.path();
-        std::fs::create_dir_all(home.join(".bio")).unwrap();
-        std::fs::write(home.join(".bio/keep.txt"), "data").unwrap();
+        std::fs::create_dir_all(home.join("ROMs")).unwrap();
+        std::fs::write(home.join("ROMs/keep.txt"), "data").unwrap();
         let dir = tempfile::tempdir().unwrap();
         let archive = dir.path().join("backup.tar.gz");
-        create_tar_gz(BIO, home, &archive).unwrap();
-        verify_tar_gz(&archive, BIO).unwrap();
+        create_tar_gz(ROMS, home, &archive).unwrap();
+        verify_tar_gz(&archive, ROMS).unwrap();
 
         let normalized = dir.path().join("normalized.tar.gz");
-        build_test_archive(&normalized, &[("./.bio/keep.txt", None, b"data")]);
-        verify_tar_gz(&normalized, BIO).unwrap();
+        build_test_archive(&normalized, &[("./ROMs/keep.txt", None, b"data")]);
+        verify_tar_gz(&normalized, ROMS).unwrap();
     }
 
     #[test]
@@ -308,25 +308,25 @@ mod tests {
         let home_dir = tempfile::tempdir().unwrap();
         let home = home_dir.path();
         std::fs::write(home.join(".zshrc"), "legit\n").unwrap();
-        std::fs::create_dir_all(home.join(".bio")).unwrap();
-        std::fs::write(home.join(".bio/old.txt"), "old").unwrap();
+        std::fs::create_dir_all(home.join("ROMs")).unwrap();
+        std::fs::write(home.join("ROMs/old.txt"), "old").unwrap();
 
         let dir = tempfile::tempdir().unwrap();
         let archive = dir.path().join("redirect.tar.gz");
         build_test_archive(
             &archive,
             &[
-                (".bio/keep.txt", None, b"data"),
+                ("ROMs/keep.txt", None, b"data"),
                 // Redirect a later write outside the target directory.
-                (".bio/esc", Some(".."), b""),
-                (".bio/esc/evil.txt", None, b"pwned\n"),
+                ("ROMs/esc", Some(".."), b""),
+                ("ROMs/esc/evil.txt", None, b"pwned\n"),
             ],
         );
-        verify_tar_gz(&archive, BIO).unwrap();
+        verify_tar_gz(&archive, ROMS).unwrap();
 
-        let (staging_dir, staged_target) = extract_to_staging(&archive, home, BIO).unwrap();
-        std::fs::rename(home.join(".bio"), home.join(".bio.old")).unwrap();
-        std::fs::rename(&staged_target, home.join(".bio")).unwrap();
+        let (staging_dir, staged_target) = extract_to_staging(&archive, home, ROMS).unwrap();
+        std::fs::rename(home.join("ROMs"), home.join("ROMs.old")).unwrap();
+        std::fs::rename(&staged_target, home.join("ROMs")).unwrap();
         std::fs::remove_dir_all(&staging_dir).unwrap();
 
         assert_eq!(
@@ -334,7 +334,7 @@ mod tests {
             "legit\n"
         );
         assert_eq!(
-            std::fs::read_to_string(home.join(".bio/keep.txt")).unwrap(),
+            std::fs::read_to_string(home.join("ROMs/keep.txt")).unwrap(),
             "data"
         );
         assert!(!home.join("evil.txt").exists());
@@ -350,13 +350,13 @@ mod tests {
         build_test_archive(
             &archive,
             &[
-                (".bio", Some("../elsewhere"), b""),
-                (".bio/keep.txt", None, b"data"),
+                ("ROMs", Some("../elsewhere"), b""),
+                ("ROMs/keep.txt", None, b"data"),
             ],
         );
         // Valid entry paths can still produce a symlinked target root.
-        verify_tar_gz(&archive, BIO).unwrap();
-        assert!(extract_to_staging(&archive, home, BIO).is_err());
+        verify_tar_gz(&archive, ROMS).unwrap();
+        assert!(extract_to_staging(&archive, home, ROMS).is_err());
         assert!(std::fs::read_dir(home).unwrap().next().is_none());
     }
 }

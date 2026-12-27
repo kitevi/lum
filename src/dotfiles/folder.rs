@@ -43,7 +43,7 @@ impl Folder {
         // A variable such as $MPV_HOME can name any folder, also the one that holds every app's.
         for other in [home_dir()?, xdg_config_home()?, config_file("")?] {
             ensure!(
-                !normalize_path(&other).starts_with(normalize_path(&path)),
+                app.shares_folder || !normalize_path(&other).starts_with(normalize_path(&path)),
                 "{} cannot be the config folder of {}: it holds other things, and lum would delete \
                  them",
                 path.display(),

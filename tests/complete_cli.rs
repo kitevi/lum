@@ -37,16 +37,18 @@ fn catalog_names_complete_with_their_descriptions() {
 #[test]
 fn macos_only_apps_complete_on_macos_only() {
     let config = TempDir::new().unwrap();
-    let output = complete(&config, "lum apps install ")
-        .get_output()
-        .stdout
-        .clone();
-    let output = String::from_utf8(output).unwrap();
-    assert_eq!(
-        output.contains("octomac\tOctoWoW launcher"),
-        cfg!(target_os = "macos"),
-        "{output}"
-    );
+    for (line, candidate) in [
+        ("lum apps install ", "octomac\tOctoWoW launcher"),
+        ("lum dotfiles install ", "homebrew\tHomebrew"),
+    ] {
+        let output = complete(&config, line).get_output().stdout.clone();
+        let output = String::from_utf8(output).unwrap();
+        assert_eq!(
+            output.contains(candidate),
+            cfg!(target_os = "macos"),
+            "{output}"
+        );
+    }
 }
 
 #[test]
@@ -95,7 +97,7 @@ fn other_values_complete_nothing_and_directories_complete_directories() {
     let config = TempDir::new().unwrap();
     for line in [
         "lum yt video --height ",
-        "lum backup restore bio ",
+        "lum backup restore roms ",
         "lum env set openrouter ",
         "lum repos scan -j ",
         "lum vol set ",

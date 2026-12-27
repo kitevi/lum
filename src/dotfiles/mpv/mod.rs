@@ -14,6 +14,7 @@ pub(super) const MPV: App = App {
     description: "mpv, a player for video and images: settings and scripts",
     systems: &["linux", "macos"],
     folder: crate::paths::mpv_config_dir,
+    shares_folder: false,
     is_config,
     parts: &[
         Part {
@@ -91,6 +92,7 @@ pub(super) const MPV: App = App {
         ("python3", "sponsorblock needs it to skip segments."),
     ],
     running: None,
+    then: None,
 };
 
 const THUMBNAILER: &str = "scripts/gallery-thumbgen.lua";

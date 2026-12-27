@@ -101,11 +101,7 @@ fn choose_install_dir() -> Result<PathBuf> {
 }
 
 fn preferred_dirs(home: &Path) -> Vec<PathBuf> {
-    vec![
-        home.join(".bio").join("bin"),
-        home.join(".local").join("bin"),
-        home.join("bin"),
-    ]
+    vec![home.join(".local").join("bin"), home.join("bin")]
 }
 
 fn fallback_dirs(home: &Path) -> Vec<PathBuf> {
@@ -220,9 +216,7 @@ mod tests {
             "/home/pun"
         });
         let dirs = preferred_dirs(&home);
-        assert_eq!(dirs[0], home.join(".bio").join("bin"));
-        assert_eq!(dirs[1], home.join(".local").join("bin"));
-        assert_eq!(dirs[2], home.join("bin"));
+        assert_eq!(dirs, [home.join(".local").join("bin"), home.join("bin")]);
     }
 
     #[test]
