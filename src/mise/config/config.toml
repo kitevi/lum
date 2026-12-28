@@ -22,6 +22,8 @@ neovim = "latest"
 starship = "latest"
 "conda:htop" = { version = "latest", os = ["linux", "macos"] }
 mole = { version = "latest", os = ["macos"] }
+# Blood compiles with it. A Mac has Clang in the Xcode Command Line Tools.
+clang = { version = "latest", os = ["linux"] }
 # Claude Code. It leaves its updates to mise.
 claude = "latest"
 # pi, the coding agent. lum's .zshrc has `pi update` go through mise.
