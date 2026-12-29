@@ -198,7 +198,7 @@ lum vscode uninstall blood
 
 ## Mise
 
-`lum mise` owns [mise](https://mise.jdx.dev) itself and everything in its global config. Lum's list of runtimes and command-line tools, such as Node, Java, Go, Rust, ripgrep, Neovim, Blood and Claude Code, is `src/mise/config/config.toml`. It also installs the tools lum's own commands use: bash, ffmpeg (with ffplay), Python 3, yt-dlp, Universal Ctags on Linux and macOS, and mpv on Linux. On a Mac, `lum homebrew install` installs mpv.
+`lum mise` owns [mise](https://mise.jdx.dev) itself and everything in its global config. Lum's list of runtimes and command-line tools, such as Node, Java, Go, Rust, ripgrep, Neovim, Blood and Claude Code, is `src/mise/config/config.toml`. It also installs the tools lum's own commands use: bash, ffmpeg (with ffplay), Python 3, yt-dlp and Universal Ctags on Linux and macOS. Linux takes mpv from the system package manager; on a Mac, `lum homebrew install` installs it.
 
 ```sh
 lum mise list                     # the tools on lum's list
@@ -218,7 +218,7 @@ Blood's compiler is on that list too. It needs Clang 16 or newer; on Linux, `blo
 
 ## Homebrew
 
-`lum homebrew` owns [Homebrew](https://brew.sh) and what is on lum's list, `src/homebrew/config/Brewfile`: the macOS `mpv` formula and the casks. Machine-changing commands run on macOS and Linux. Homebrew casks exist only on macOS, and `mpv` is on the Brewfile only there because mise's build has no Cocoa video output, so the Brewfile marks them `if OS.mac?`. `lum homebrew list` shows every entry on every platform and `config` prints the whole file. Other command-line tools are on [mise's list](#mise), not here.
+`lum homebrew` owns [Homebrew](https://brew.sh) and what is on lum's list, `src/homebrew/config/Brewfile`: the macOS `mpv` formula and the casks. Machine-changing commands run on macOS and Linux. Homebrew casks exist only on macOS, and `mpv` is on the Brewfile only there: on Linux the package manager provides it, since conda-forge's build has no Lua or windowing output. The Brewfile marks them `if OS.mac?`. `lum homebrew list` shows every entry on every platform and `config` prints the whole file. Other command-line tools are on [mise's list](#mise), not here.
 
 ```sh
 lum homebrew list                 # formulae, casks and taps on the list, with their kind
@@ -261,7 +261,7 @@ lum configuration uninstall tern           # removes lum's configuration
 - **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
 - **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, four small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. The font comes from Fontist through mise, so `lum mise install` must have put Fontist in place; `lum font` installs the font alone. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
 
-`lum configuration` does not install mpv or Tern; `lum mise install` installs ffmpeg, Python 3 and, on Linux, mpv, while on a Mac `lum homebrew install` installs mpv and Tern. To change a configuration or a list, change `config/` in `src/homebrew/`, `src/mise/`, `src/zsh/` or the app's folder in `src/dotfiles/`, and install lum again; `lum homebrew install`, `lum mise install` and `lum configuration install` put their files in place. Each of these folders has a README.
+`lum configuration` does not install mpv or Tern; `lum mise install` installs ffmpeg and Python 3, on Linux the package manager provides mpv, and on a Mac `lum homebrew install` installs mpv and Tern. To change a configuration or a list, change `config/` in `src/homebrew/`, `src/mise/`, `src/zsh/` or the app's folder in `src/dotfiles/`, and install lum again; `lum homebrew install`, `lum mise install` and `lum configuration install` put their files in place. Each of these folders has a README.
 
 ## Setup
 

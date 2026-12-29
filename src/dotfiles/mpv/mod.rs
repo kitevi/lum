@@ -90,7 +90,14 @@ pub(super) const MPV: App = App {
     plugins: &[],
     font: None,
     programs: &[
-        ("mpv", "`lum mise install` installs it."),
+        (
+            "mpv",
+            if cfg!(target_os = "macos") {
+                "`lum homebrew install` installs it."
+            } else {
+                "install it with your package manager."
+            },
+        ),
         (
             "ffmpeg",
             "the gallery needs it to make thumbnails; `lum mise install` installs it.",

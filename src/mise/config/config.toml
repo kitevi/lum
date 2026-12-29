@@ -23,8 +23,8 @@ starship = "latest"
 # Tools lum itself uses. What mise can install goes here, even when another package
 # manager has a newer build.
 "conda:bash" = { version = "latest", os = ["linux", "macos"] }
-# macOS takes mpv from Homebrew: conda-forge's build disables Cocoa.
-"conda:mpv" = { version = "latest", os = ["linux"] }
+# mpv is not here: conda-forge's build has no Lua scripts or windowing output.
+# Linux takes it from the system package manager, macOS from Homebrew.
 # Includes ffplay, which `lum radio` plays through.
 "conda:ffmpeg" = "latest"
 # mpv's SponsorBlock script checks for python3; mise's python provides it.

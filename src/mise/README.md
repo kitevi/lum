@@ -43,7 +43,8 @@ Every tool is at its latest version, and mise takes one as soon as it is out. A 
 - Claude Code installed by mise does not update itself.
 - Ruby and [Fontist](https://fontist.org) (`ruby` and `gem:fontist`), which Tern's setup and `lum font` use to install DMCA Sans Serif.
 - Blood's compiler (`blood`), whose VS Code syntax highlighting is installed by `lum vscode install blood`.
-- bash, mpv, ffmpeg and Universal Ctags are conda-forge packages (`conda:bash`, `conda:mpv`, `conda:ffmpeg`, `conda:universal-ctags`). mpv is Linux only: on macOS `lum homebrew install` provides mpv because conda-forge's build disables Cocoa. bash and Universal Ctags are Linux and macOS only; ffmpeg is on every system, with ffplay for `lum radio`.
+- bash, ffmpeg and Universal Ctags are conda-forge packages (`conda:bash`, `conda:ffmpeg`, `conda:universal-ctags`). bash and Universal Ctags are Linux and macOS only; ffmpeg is on every system, with ffplay for `lum radio`.
+- mpv is not on the list: conda-forge's build has no Lua, yt-dlp or windowing support (and disables Cocoa). Linux takes mpv from the system package manager; on macOS `lum homebrew install` provides it.
 - Python (`python`), which mpv's SponsorBlock script uses as `python3`; `lum configuration install mpv` sets that up.
 - yt-dlp, the standalone GitHub release binary, which `lum yt` runs.
 

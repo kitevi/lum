@@ -837,7 +837,11 @@ fn an_app_that_is_not_on_path_is_not_configured() {
         let home = TempDir::new().unwrap();
         let mut expected = format!("{app}: {app} is not on PATH;");
         if *app == "mpv" {
-            expected.push_str(" `lum mise install` installs it.");
+            expected.push_str(if cfg!(target_os = "macos") {
+                " `lum homebrew install` installs it."
+            } else {
+                " install it with your package manager."
+            });
         }
         lum(&home)
             .args(["configuration", "install", app])

@@ -2,7 +2,7 @@
 
 `lum homebrew` owns [Homebrew](https://brew.sh) and what is on lum's list, `config/Brewfile`: the macOS `mpv` formula and the casks. It installs Homebrew itself where it is missing, installs what is on the list, and uninstalls everything else without asking. A second install says it is up to date and runs nothing. Machine-changing commands run on macOS and Linux; `list` and `config` show on every platform. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
 
-Homebrew casks exist only on macOS, and `mpv` is on the Brewfile only on macOS because mise's build has no Cocoa video output there. The Brewfile marks both with `if OS.mac?`, so Homebrew skips them on Linux. `lum homebrew list` shows every entry on every platform and `lum homebrew config` prints the whole file; only machine-changing commands are gated by platform.
+Homebrew casks exist only on macOS, and `mpv` is on the Brewfile only on macOS: on Linux the package manager provides it, since conda-forge's build has no Lua or windowing output. The Brewfile marks both with `if OS.mac?`, so Homebrew skips them on Linux. `lum homebrew list` shows every entry on every platform and `lum homebrew config` prints the whole file; only machine-changing commands are gated by platform.
 
 ## Commands
 
@@ -39,7 +39,7 @@ Homebrew may quit an app to uninstall it, but never the terminal that lum runs i
 
 Change `config/Brewfile`, run `cargo local-install`, then `lum homebrew install`. The list is public.
 
-- Command-line tools go on [mise's list](../mise/README.md) instead, except `mpv` on macOS: mise's build disables Cocoa, so Homebrew provides it there. This Brewfile holds macOS `mpv`, casks and taps.
+- Command-line tools go on [mise's list](../mise/README.md) instead, except `mpv`: conda-forge's build has no Lua or windowing output, so Linux takes it from the package manager and macOS from Homebrew. This Brewfile holds macOS `mpv`, casks and taps.
 - Tern, the terminal, is the cask `stencil-tern`; the formula named `tern` is something else. `lum configuration` keeps its configuration.
 - mGBA (`mgba-app`) and Snes9x (`snes9x`) are casks for macOS. lum no longer installs them itself.
 - Homebrew loads nothing from a tap other than its own unless it is told to trust it. `trusted: true` does that for the one app.

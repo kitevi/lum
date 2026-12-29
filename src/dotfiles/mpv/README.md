@@ -2,7 +2,7 @@
 
 `lum configuration install mpv` gives mpv uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. How the command works is in [`../README.md`](../README.md).
 
-mpv itself comes from `lum mise install`, along with the ffmpeg and Python 3 its scripts need. Without mpv on `PATH`, `install` and `update` fail before changing anything and `list` says `unavailable`. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
+mpv itself comes from the package manager on Linux and from `lum homebrew install` on macOS; `lum mise install` provides the ffmpeg and Python 3 its scripts need. Without mpv on `PATH`, `install` and `update` fail before changing anything and `list` says `unavailable`. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
 
 ## Config Folder
 

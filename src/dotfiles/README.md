@@ -2,7 +2,7 @@
 
 `lum configuration install mpv tern` keeps the configuration of [mpv](https://mpv.io) and [Tern](https://stencil.so/tern) exactly as lum has it. After it the app's config folder holds lum's configuration and no other: what differs is replaced and what lum does not have is deleted, whoever put it there. What was there before makes no difference. Others' scripts come from GitHub, and every install brings their newest commits; until there is a newer one, another run changes nothing. Tern's plugins are installed and removed through Tern's own `tern plugin` commands, so Tern loads, orders and reloads them itself.
 
-It does not install the apps. When one is not on `PATH`, `install` and `update` fail before changing anything, `list` and `status` say `unavailable`, and `uninstall` still removes the configuration; `lum mise install` installs ffmpeg, Python 3 and, on Linux, mpv; on a Mac `lum homebrew install` installs mpv and Tern. [mise](../mise/README.md)'s and [Homebrew](../homebrew/README.md)'s config folders are kept with the same code. [zsh](../zsh/README.md)'s files are not, since they are not all lum's.
+It does not install the apps. When one is not on `PATH`, `install` and `update` fail before changing anything, `list` and `status` say `unavailable`, and `uninstall` still removes the configuration; `lum mise install` installs ffmpeg and Python 3, on Linux the package manager provides mpv, and on a Mac `lum homebrew install` installs mpv and Tern. [mise](../mise/README.md)'s and [Homebrew](../homebrew/README.md)'s config folders are kept with the same code. [zsh](../zsh/README.md)'s files are not, since they are not all lum's.
 
 What lum has for each app, and why, is in the app's own README:
 

@@ -1,9 +1,9 @@
 # Apps for a Mac. `lum homebrew install` writes this file anew, installs what is missing,
 # and uninstalls all that is not in here. Casks exist only on macOS, so those lines say
-# `if OS.mac?`. Command-line tools are in src/mise/config/config.toml, except mpv on
-# macOS: conda-forge's build disables Cocoa, so Homebrew provides mpv there.
+# `if OS.mac?`. Command-line tools are in src/mise/config/config.toml, except mpv: Linux
+# takes it from the package manager and conda-forge's build has no Lua or windowing output.
 
-# mpv on macOS, because mise's conda build has no GPU video output there.
+# mpv on macOS; on Linux the package manager provides it.
 brew "mpv" if OS.mac?
 
 # Casks exist only on macOS.
