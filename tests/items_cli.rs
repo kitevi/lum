@@ -40,7 +40,7 @@ fn a_list_is_in_order_of_category_and_name() {
         (
             "setup",
             "OWNERSHIP",
-            &["zsh", "keyboard", "mouse", "rosetta"],
+            &["zsh", "k1", "keyboard", "mouse", "rosetta"],
         ),
     ] {
         let list = home.lum(&[group, "list"]).success().stderr("");
@@ -67,9 +67,9 @@ fn an_update_without_names_is_for_what_lum_installed() {
     assert!(!home.path(".local/share/lum").exists());
 
     // Setup does too: what lum set up is updated, what it did not is left alone.
-    home.lum(&["setup", "install", "zsh"]).success();
+    home.lum(&["setup", "install", "zsh", "--yes"]).success();
     home.calls();
-    home.lum(&["setup", "update"])
+    home.lum(&["setup", "update", "--yes"])
         .success()
         .stderr("")
         .stdout("• zsh: up to date\n");
@@ -143,7 +143,7 @@ fn platform_items_are_visible_and_unavailable_elsewhere() {
     let home = Home::new();
     let list = home.lum(&["setup", "list"]).success();
     let list = String::from_utf8(list.get_output().stdout.clone()).unwrap();
-    for name in ["zsh", "keyboard", "mouse", "rosetta"] {
+    for name in ["zsh", "k1", "keyboard", "mouse", "rosetta"] {
         assert!(list.contains(name), "{list}");
     }
     if !cfg!(target_os = "macos") {

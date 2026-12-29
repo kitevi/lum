@@ -66,7 +66,6 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Setup { command } => items::run_setup(command),
         Commands::Yt { command } => yt::run(command),
         Commands::Vol { command } => vol::run(command),
-        Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),
         Commands::StatusTray => tray::status::run(),
     }

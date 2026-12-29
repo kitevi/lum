@@ -36,7 +36,7 @@ fn only_settings_that_differ_are_set() {
             home.listed("setup", name)
                 .starts_with(&format!("{name} macos not installed partial "))
         );
-        home.lum(&["setup", "install", name])
+        home.lum(&["setup", "install", name, "--yes"])
             .success()
             .stdout(contains("  Log out and back in for it.\n"));
         assert_eq!(changes().len(), settings);
@@ -44,14 +44,14 @@ fn only_settings_that_differ_are_set() {
             home.listed("setup", name)
                 .starts_with(&format!("{name} macos installed partial "))
         );
-        home.lum(&["setup", "install", name])
+        home.lum(&["setup", "install", name, "--yes"])
             .success()
             .stdout(format!("• {name}: up to date\n"));
         assert!(changes().is_empty());
     }
 
     home.put("com.apple.mouse.scaling", "2.5\n");
-    home.lum(&["setup", "install", "mouse"]).success();
+    home.lum(&["setup", "install", "mouse", "--yes"]).success();
     assert_eq!(
         changes(),
         ["defaults write -g com.apple.mouse.scaling -float 3"]
@@ -67,7 +67,8 @@ fn a_partial_setting_is_outdated_and_update_finishes_it() {
         home.listed("setup", "keyboard")
             .starts_with("keyboard macos outdated partial ")
     );
-    home.lum(&["setup", "update", "keyboard"]).success();
+    home.lum(&["setup", "update", "keyboard", "--yes"])
+        .success();
     assert!(
         home.listed("setup", "keyboard")
             .starts_with("keyboard macos installed partial ")
@@ -78,12 +79,13 @@ fn a_partial_setting_is_outdated_and_update_finishes_it() {
 fn an_uninstall_leaves_other_values_alone() {
     let home = Home::new();
     home.program("bin/defaults", DEFAULTS);
-    let uninstall = || home.lum(&["setup", "uninstall", "keyboard"]);
+    let uninstall = || home.lum(&["setup", "uninstall", "keyboard", "--yes"]);
     uninstall()
         .code(1)
         .stderr(contains("keyboard: lum has not installed it"));
 
-    home.lum(&["setup", "install", "keyboard"]).success();
+    home.lum(&["setup", "install", "keyboard", "--yes"])
+        .success();
     home.put("KeyRepeat", "2\n");
     uninstall()
         .success()
@@ -101,10 +103,16 @@ fn rosetta_is_installed_once_and_for_good() {
     for (args, says) in [
         (
             &["setup", "install", "rosetta", "--dry-run"][..],
-            "• rosetta: would install\n",
+            "• rosetta: would install Rosetta (accepts Apple's license)\n",
         ),
-        (&["setup", "install", "rosetta"], "✓ rosetta: installed\n"),
-        (&["setup", "install", "rosetta"], "• rosetta: up to date\n"),
+        (
+            &["setup", "install", "rosetta", "--yes"],
+            "✓ rosetta: installed Rosetta (accepts Apple's license)\n",
+        ),
+        (
+            &["setup", "install", "rosetta", "--yes"],
+            "• rosetta: up to date\n",
+        ),
     ] {
         home.lum(args).success().stdout(says);
     }
@@ -113,7 +121,7 @@ fn rosetta_is_installed_once_and_for_good() {
     assert_eq!(calls.matches("softwareupdate").count(), 1, "{calls}");
     assert!(calls.contains(install), "{calls}");
 
-    home.lum(&["setup", "uninstall", "rosetta"])
+    home.lum(&["setup", "uninstall", "rosetta", "--yes"])
         .code(1)
         .stderr(contains("rosetta: macOS has no way to uninstall it"));
 }

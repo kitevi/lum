@@ -209,7 +209,7 @@ impl Item for Rosetta {
         }
         let mut plan = Plan::new();
         if self.state()? != State::Installed {
-            plan.step(INSTALL, "", move |_| {
+            plan.step(INSTALL, "Rosetta (accepts Apple's license)", move |_| {
                 let mut install = Command::new("softwareupdate");
                 install.args(["--install-rosetta", "--agree-to-license"]);
                 run_in_terminal("softwareupdate --install-rosetta", &mut install)

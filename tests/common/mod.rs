@@ -11,7 +11,9 @@ pub struct Home(TempDir);
 
 impl Home {
     pub fn new() -> Self {
-        Self(TempDir::new().unwrap())
+        let home = Self(TempDir::new().unwrap());
+        fs::create_dir_all(home.path("k1/sys/class/net")).unwrap();
+        home
     }
 
     pub fn path(&self, path: &str) -> PathBuf {
@@ -53,6 +55,7 @@ impl Home {
             .env("HOME", self.0.path())
             .env("PATH", self.path("bin"))
             .env("HOMEBREW_PREFIX", self.path("brew"))
+            .env("LUM_K1_ROOT", self.path("k1"))
             .env("ALL_PROXY", "http://127.0.0.1:1");
         lum
     }

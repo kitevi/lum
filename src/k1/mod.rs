@@ -1,27 +1,139 @@
-//! `lum k1`: switch K1, the idle power saving of Intel's e1000e network ports, off now and at
-//! every boot, or back on. Linux only. See `README.md`.
+//! `lum setup`'s `k1` item: switch K1, the idle power saving of Intel's e1000e network ports,
+//! off now and at every boot, or back on. Linux only. See `README.md`.
 
-use std::{fs, io::Write as _, path::PathBuf, process::Command};
+use std::{fs, io::Write as _, path::Path, path::PathBuf, process::Command};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
-use crate::cli::K1Command;
+use crate::items::{
+    DELETE, INSTALL, Intent, Item, NOT_INSTALLED, Ownership, Plan, Run, SET, State, UPDATE,
+};
+
+pub(crate) struct K1;
 
 const DRIVER: &str = "e1000e";
 /// The driver's flag. It reads the other way round: with the flag on, K1 is off.
 const FLAG: &str = "disable-k1";
 const NO_PORT: &str = "no network port here has a driver that can switch K1";
 
-pub fn run(command: K1Command) -> Result<()> {
-    ensure!(
-        cfg!(target_os = "linux"),
-        "lum k1 is only supported on Linux"
-    );
-    match command {
-        K1Command::Off => off(),
-        K1Command::On => on(),
-        K1Command::Status => status(),
+impl Item for K1 {
+    fn name(&self) -> &'static str {
+        "k1"
     }
+
+    fn category(&self) -> &'static str {
+        "linux"
+    }
+
+    fn description(&self) -> &'static str {
+        "Switches K1 off, now and at every boot, so Intel e1000e ports stop damaging packets"
+    }
+
+    fn ownership(&self) -> Ownership {
+        Ownership::Partial
+    }
+
+    fn platform_unavailable(&self) -> Option<String> {
+        unsupported_platform()
+    }
+
+    fn state(&self) -> Result<State> {
+        if let Some(reason) = unsupported_platform() {
+            return Ok(State::Unavailable(reason));
+        }
+        let ports = match ports() {
+            Ok(ports) => ports,
+            Err(error) => return Ok(State::Unavailable(format!("{error:#}"))),
+        };
+        if ports.is_empty() {
+            return Ok(State::Unavailable(NO_PORT.into()));
+        }
+        let wanted = rule()?;
+        let rule_ok = fs::read_to_string(rule_file()).ok().as_deref() == Some(wanted.as_str());
+        let off = ports.iter().all(|port| !port.k1);
+        Ok(match (off, rule_ok) {
+            (true, true) => State::Installed,
+            (false, false) => State::NotInstalled,
+            _ => State::Outdated,
+        })
+    }
+
+    fn status_details(&self) -> Result<Vec<String>> {
+        let ports = ports()?;
+        let k1 = ports.iter().any(|port| port.k1);
+        let at_boot = if rule_file().exists() {
+            "off"
+        } else {
+            "driver default"
+        };
+        let mut lines = vec![
+            format!("K1: {}", if k1 { "on" } else { "off" }),
+            format!("At boot: {at_boot}"),
+        ];
+        for Port { name, .. } in &ports {
+            lines.push(format!(
+                "{name}: {} packets arrived damaged and {} intact since boot",
+                counter(name, "rx_crc_errors")?,
+                counter(name, "rx_packets")?
+            ));
+        }
+        Ok(lines)
+    }
+
+    fn plan(&'static self, _intent: Intent, _force: bool) -> Result<Plan> {
+        if let Some(reason) = unsupported_platform() {
+            bail!(reason);
+        }
+        let ports = ports()?;
+        ensure!(!ports.is_empty(), NO_PORT);
+        let file = rule_file();
+        let rule = rule()?;
+        let existing = fs::read_to_string(&file).ok();
+        let mut plan = Plan::new();
+        for port in ports.iter().filter(|port| port.k1) {
+            let name = port.name.clone();
+            plan.step(
+                SET,
+                format!("{name} to K1 off (the link is gone for a few seconds)"),
+                move |_| set_flag(&name, false),
+            );
+        }
+        if existing.as_deref() != Some(rule.as_str()) {
+            let verb = if existing.is_none() { INSTALL } else { UPDATE };
+            let what = file.display().to_string();
+            plan.step(verb, what, move |_| install_rule(&file, &rule));
+        }
+        Ok(plan)
+    }
+
+    fn uninstall(&self, run: &mut Run) -> Result<()> {
+        if let Some(reason) = unsupported_platform() {
+            bail!(reason);
+        }
+        let ports = ports()?;
+        ensure!(!ports.is_empty(), NO_PORT);
+        let file = rule_file();
+        if file.exists() {
+            let what = file.display().to_string();
+            run.step(DELETE, what, move || {
+                as_root(Command::new("sudo").arg("rm").arg(&file))
+            })?;
+        }
+        for port in ports.iter().filter(|port| !port.k1) {
+            let name = port.name.clone();
+            run.step(
+                SET,
+                format!("{name} to K1 on (the link is gone for a few seconds)"),
+                move || set_flag(&name, true),
+            )?;
+        }
+        ensure!(run.changed, NOT_INSTALLED);
+        Ok(())
+    }
+}
+
+fn unsupported_platform() -> Option<String> {
+    (!cfg!(target_os = "linux")).then(|| "only supported on Linux".into())
 }
 
 /// A network port whose driver can switch K1.
@@ -30,71 +142,23 @@ struct Port {
     k1: bool,
 }
 
-fn off() -> Result<()> {
-    let ports = ports()?;
-    ensure!(!ports.is_empty(), NO_PORT);
-    let (file, rule) = (rule_file(), rule()?);
-    switch(&ports, false)?;
-    if fs::read_to_string(&file).ok().as_ref() != Some(&rule) {
-        let mut copy = tempfile::NamedTempFile::new().context("failed to write the udev rule")?;
-        copy.write_all(rule.as_bytes())
-            .context("failed to write the udev rule")?;
-        as_root(
-            Command::new("sudo")
-                .args(["install", "-m", "644"])
-                .arg(copy.path())
-                .arg(&file),
-        )?;
-    }
-    println!("K1 is off, now and at every boot.");
-    Ok(())
-}
-
-fn on() -> Result<()> {
-    let ports = ports()?;
-    let file = rule_file();
-    if file.exists() {
-        as_root(Command::new("sudo").arg("rm").arg(&file))?;
-    }
-    ensure!(!ports.is_empty(), NO_PORT);
-    switch(&ports, true)?;
-    println!("K1 is on, and lum no longer switches it off at boot.");
-    Ok(())
-}
-
-fn status() -> Result<()> {
-    let ports = ports()?;
-    if ports.is_empty() {
-        println!("K1: unavailable ({NO_PORT})");
-        return Ok(());
-    }
-    let k1 = ports.iter().any(|port| port.k1);
-    println!("K1: {}", if k1 { "on" } else { "off" });
-    let at_boot = if rule_file().exists() {
-        "off"
-    } else {
-        "driver default"
-    };
-    println!("At boot: {at_boot}");
-    for Port { name, .. } in &ports {
-        println!(
-            "{name}: {} packets arrived damaged and {} intact since boot",
-            counter(name, "rx_crc_errors")?,
-            counter(name, "rx_packets")?
-        );
-    }
-    Ok(())
-}
-
-/// Switches K1 on the ports that need it. The driver restarts a port to apply the change, so
-/// one that is already right is left alone.
-fn switch(ports: &[Port], k1: bool) -> Result<()> {
+/// Sets one port's flag. The driver restarts the port to apply it, so its link is gone for a few
+/// seconds.
+fn set_flag(name: &str, k1: bool) -> Result<()> {
     let flag = if k1 { "off" } else { "on" };
-    for Port { name, .. } in ports.iter().filter(|port| port.k1 != k1) {
-        println!("Restarting {name}: its link is gone for a few seconds.");
-        as_root(Command::new("sudo").args(["ethtool", "--set-priv-flags", name, FLAG, flag]))?;
-    }
-    Ok(())
+    as_root(Command::new("sudo").args(["ethtool", "--set-priv-flags", name, FLAG, flag]))
+}
+
+fn install_rule(file: &Path, rule: &str) -> Result<()> {
+    let mut copy = tempfile::NamedTempFile::new().context("failed to write the udev rule")?;
+    copy.write_all(rule.as_bytes())
+        .context("failed to write the udev rule")?;
+    as_root(
+        Command::new("sudo")
+            .args(["install", "-m", "644"])
+            .arg(copy.path())
+            .arg(file),
+    )
 }
 
 /// Runs a `sudo` command, which asks for the password on the terminal when it needs one.
@@ -153,7 +217,7 @@ fn rule() -> Result<String> {
     let ethtool =
         which::which("ethtool").context("ethtool not found; install the ethtool package")?;
     Ok(format!(
-        "# Written by `lum k1 off`; `lum k1 on` removes it.\n\
+        "# Written by `lum setup install k1`; `lum setup uninstall k1` removes it.\n\
          ACTION==\"add\", SUBSYSTEM==\"net\", DRIVERS==\"{DRIVER}\", \
          RUN+=\"{} --set-priv-flags $name {FLAG} on\"\n",
         ethtool.display()

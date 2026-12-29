@@ -9,7 +9,7 @@ The most useful commands for new users are:
 - `lum mise` — own mise and the runtimes and tools in its global config. See [Mise](#mise).
 - `lum homebrew` — own Homebrew and what is on its list. See [Homebrew](#homebrew).
 - `lum font` — install Tern's DMCA Sans Serif font with Fontist, through mise.
-- `lum setup` — set up zsh and macOS settings the way lum has them. See [Setup](#setup).
+- `lum setup` — set up zsh, K1 and macOS settings the way lum has them. See [Setup](#setup).
 - `lum env` — manage API-key-style environment variables and add lum's managed tool directory to your shell `PATH`.
 - `lum radio random` — play a random built-in station, never the one already playing.
 - `lum yt` — download audio or video from YouTube with yt-dlp, one URL at a time or from a file of URLs.
@@ -265,11 +265,12 @@ lum config uninstall tern           # removes lum's configuration
 
 ## Setup
 
-`lum setup` is for what lum only partly owns: zsh and macOS settings. It has the same commands, and `lum setup list` says how much of each is lum's:
+`lum setup` is for what lum only partly owns: zsh, K1 and macOS settings. It has the same commands, and `lum setup list` says how much of each is lum's:
 
 | Name | Ownership | What it does | Runs on |
 | --- | --- | --- | --- |
 | `zsh` | partial | writes lum's block in `.zprofile` and `.zshrc`: the environment for mise's tools, VS Code as the editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts | Linux and macOS |
+| `k1` | partial | switches K1 off, now and at every boot, so Intel e1000e ports stop damaging packets | Linux |
 | `keyboard` | partial | has a key that is held down repeat, fast and after a short delay | macOS |
 | `mouse` | partial | sets the speeds of the mouse, and turns pointer acceleration and natural scrolling off | macOS |
 | `rosetta` | partial | installs Rosetta, which programs made for Intel Macs need | macOS on Apple Silicon |
@@ -277,6 +278,7 @@ lum config uninstall tern           # removes lum's configuration
 Every setup item is listed on every system; on one it does not support it is `unavailable`, and commands fail with the reason.
 
 - **Partial: lum leaves the rest alone.** In zsh's files only what is between `# >>> lum >>>` and `# <<< lum <<<` is lum's, and what you have after the block can change what it sets.
+- **K1 (Linux).** Some Intel network ports damage the packets they receive because of K1, a power saving that puts part of the port to sleep between packets. A download at full speed hardly shows it, but games and calls lose packets. `lum setup install k1` switches K1 off, now and at every boot, and `lum setup uninstall k1` turns it back on. Switching asks for your sudo password, and the link drops for a few seconds. With K1 off the computer uses more power when idle. `lum setup status k1` shows whether K1 is on and how many packets arrived damaged since boot. See `src/k1/README.md`.
 
 ```sh
 lum setup install zsh
@@ -287,6 +289,8 @@ lum setup uninstall zsh
 ```
 
 `install` and `uninstall` always take a name here, since they can remove things the user added; `update` without names goes through every setup item lum has set up. `lum setup list` stays offline and counts what an install would change; `lum setup status <name>` shows the details.
+
+Each item with changes shows its plan and asks `Apply <name>? [y/N]`, or `Uninstall <name>? [y/N]` when removing it, before doing anything. `--yes` skips the questions, and without a terminal the commands fail unless `--yes` is given; `--dry-run` shows the plan without asking.
 
 ### A new Mac
 
@@ -348,18 +352,6 @@ lum git-id files
 ```
 
 See `src/git_id/README.md` for config shape, plaintext-credential warnings, ownership markers, generated files, and routing behavior.
-
-### K1 (Linux)
-
-Some Intel network ports damage the packets they receive because of K1, a power saving that puts part of the port to sleep between packets. A download at full speed hardly shows it, but games and calls lose packets. `lum k1` switches K1 off, at every boot too:
-
-```sh
-lum k1 status   # K1 now and at boot, and how many packets arrived damaged
-lum k1 off      # off, now and at every boot
-lum k1 on       # back on, and no longer switched off at boot
-```
-
-Switching asks for your sudo password, and the link drops for a few seconds. With K1 off the computer uses more power when idle. See `src/k1/README.md`.
 
 ### Display (macOS)
 

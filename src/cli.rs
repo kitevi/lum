@@ -84,7 +84,7 @@ pub enum Commands {
     /// Install DMCA Sans Serif with Fontist, through mise.
     #[usage(effect = "write")]
     Font,
-    /// Set up zsh and macOS settings the way lum has them.
+    /// Set up zsh, K1 and macOS settings the way lum has them.
     Setup {
         #[usage(subcommand)]
         command: SetupCommand,
@@ -98,11 +98,6 @@ pub enum Commands {
     Vol {
         #[usage(subcommand)]
         command: VolCommand,
-    },
-    /// Switch K1, a power saving that makes some Intel network ports damage packets. (Linux)
-    K1 {
-        #[usage(subcommand)]
-        command: K1Command,
     },
     /// Turn HiDPI on and off, and set sRGB color, for monitors that aren't Retina. (macOS)
     Display {
@@ -407,7 +402,7 @@ pub enum SetupCommand {
         #[usage(required = true, value_name = "NAME", complete = complete::setup)]
         names: Vec<String>,
     },
-    /// Put lum's setup in place. Where all of it is lum's, whatever else is there goes.
+    /// Put lum's setup in place, asking before each item's changes unless --yes.
     #[usage(effect = "destructive")]
     Install {
         /// Names, as `lum setup list` shows them.
@@ -416,8 +411,11 @@ pub enum SetupCommand {
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
+        /// Do not ask before changing anything.
+        #[usage(long)]
+        yes: bool,
     },
-    /// Update what lum has set up, or only what is named.
+    /// Update what lum has set up, or only what is named, asking before each item's changes unless --yes.
     #[usage(effect = "destructive")]
     Update {
         /// Names, as `lum setup list` shows them. None updates all that lum has set up.
@@ -426,8 +424,11 @@ pub enum SetupCommand {
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
+        /// Do not ask before changing anything.
+        #[usage(long)]
+        yes: bool,
     },
-    /// Remove lum's setup.
+    /// Remove lum's setup, asking before each item's changes unless --yes.
     #[usage(effect = "destructive")]
     Uninstall {
         /// Names, as `lum setup list` shows them.
@@ -436,6 +437,9 @@ pub enum SetupCommand {
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
+        /// Do not ask before changing anything.
+        #[usage(long)]
+        yes: bool,
     },
 }
 
@@ -513,19 +517,6 @@ pub enum YtCommand {
         #[usage(required = true, value_hint = usage_rs::ValueHint::Url)]
         urls: Vec<String>,
     },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum K1Command {
-    /// Switch K1 off, now and at every boot. The link drops for a few seconds.
-    #[usage(effect = "write")]
-    Off,
-    /// Switch K1 back on, and stop switching it off at boot.
-    #[usage(effect = "write")]
-    On,
-    /// Show whether K1 is on, and how many packets arrived damaged since boot.
-    #[usage(effect = "read")]
-    Status,
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
@@ -671,12 +662,12 @@ mod tests {
     }
 
     #[test]
-    fn parses_k1_off() {
-        let cli = parse(&["k1", "off"]);
+    fn parses_setup_install_yes() {
+        let cli = parse(&["setup", "install", "zsh", "--yes"]);
         assert!(matches!(
             cli.command,
-            Commands::K1 {
-                command: K1Command::Off
+            Commands::Setup {
+                command: SetupCommand::Install { yes: true, .. }
             }
         ));
     }

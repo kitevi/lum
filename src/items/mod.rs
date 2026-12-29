@@ -1,14 +1,18 @@
 //! What lum gives VS Code, configures and sets up, each thing by its name, and the commands for
 //! all of it: `lum vscode`, `lum config` and `lum setup`. See `README.md`.
 
-use std::fmt::{self, Display};
+use std::{
+    fmt::{self, Display},
+    io::IsTerminal,
+};
 
 use anyhow::{Context, Result, bail, ensure};
+use inquire::{Confirm, InquireError};
 use rayon::prelude::*;
 
 use crate::{
     cli::{self, ConfigCommand, HomebrewCommand, MiseCommand, SetupCommand, VscodeCommand},
-    dotfiles, homebrew, macos, mise, vscode, zsh,
+    dotfiles, homebrew, k1, macos, mise, vscode, zsh,
 };
 
 /// Whether lum owns all of something or only a marked part of it.
@@ -71,12 +75,20 @@ pub(crate) trait Item: Sync + 'static {
     /// What an install or update would do, without changing anything.
     fn plan(&'static self, intent: Intent, force: bool) -> Result<Plan>;
 
+    /// Extra lines shown by `status`, after the state and before the plan.
+    fn status_details(&self) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     /// Print how it stands and what an install would change. By default that is the plan.
     fn status(&'static self) -> Result<()> {
         let state = self.state()?;
         field("State:", &state);
         if matches!(state, State::Unavailable(_)) {
             return Ok(());
+        }
+        for line in self.status_details()? {
+            println!("{line}");
         }
         let mut run = Run {
             name: self.name(),
@@ -308,8 +320,12 @@ pub(crate) struct Run {
     pub force: bool,
     /// Change nothing, and say what would change.
     pub dry_run: bool,
+    /// Ask before executing the plan.
+    pub confirm: bool,
     /// Whether something was changed, or would be.
     pub changed: bool,
+    /// Whether the user said no to the plan.
+    skipped: bool,
     /// Whether something was tried and did not work, without failing the command.
     pub issue: bool,
     notes: Vec<String>,
@@ -334,8 +350,35 @@ impl Run {
         Ok(())
     }
 
+    /// Print what a plan would do, without consuming it.
+    fn preview(&self, plan: &Plan) {
+        for step in &plan.steps {
+            if step.quiet {
+                continue;
+            }
+            let line = format!(
+                "\u{2022} {}: would {} {}",
+                self.name,
+                step.verb.0,
+                step.what.trim_end()
+            );
+            println!("{}", line.trim_end());
+            for detail in &step.details {
+                println!("{detail}");
+            }
+        }
+    }
+
     /// Execute a plan. In a dry run it only says what would be done.
     pub fn apply(&mut self, plan: Plan) -> Result<()> {
+        if !self.dry_run && self.confirm && !plan.is_empty() {
+            ensure_terminal()?;
+            self.preview(&plan);
+            if !ask(&format!("Apply {}?", self.name))? {
+                self.skipped = true;
+                return Ok(());
+            }
+        }
         for step in plan.steps {
             if self.dry_run {
                 if let Some(preview) = step.preview {
@@ -405,7 +448,9 @@ impl Run {
     }
 
     fn end(self, done: Result<()>) -> Result<()> {
-        if done.is_ok() && !self.changed && !self.issue {
+        if done.is_ok() && self.skipped {
+            println!("\u{2022} {}: skipped", self.name);
+        } else if done.is_ok() && !self.changed && !self.issue {
             println!("\u{2022} {}: up to date", self.name);
         }
         for note in self.notes {
@@ -448,6 +493,7 @@ impl Group {
             }
             Self::Setup => {
                 items.push(&zsh::Zsh);
+                items.push(&k1::K1);
                 items.push(&macos::KEYBOARD);
                 items.push(&macos::MOUSE);
                 items.push(&macos::Rosetta);
@@ -498,9 +544,9 @@ pub fn run_vscode(command: VscodeCommand) -> Result<()> {
             names,
             force,
             dry_run,
-        } => install(group, &names, force, dry_run),
-        VscodeCommand::Update { names, dry_run } => update(group, &names, dry_run),
-        VscodeCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
+        } => install(group, &names, force, dry_run, false),
+        VscodeCommand::Update { names, dry_run } => update(group, &names, dry_run, false),
+        VscodeCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run, false),
     }
 }
 
@@ -509,9 +555,9 @@ pub fn run_config(command: ConfigCommand) -> Result<()> {
     match command {
         ConfigCommand::List => list(group),
         ConfigCommand::Status { names } => status(group, &names),
-        ConfigCommand::Install { names, dry_run } => install(group, &names, false, dry_run),
-        ConfigCommand::Update { names, dry_run } => update(group, &names, dry_run),
-        ConfigCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
+        ConfigCommand::Install { names, dry_run } => install(group, &names, false, dry_run, false),
+        ConfigCommand::Update { names, dry_run } => update(group, &names, dry_run, false),
+        ConfigCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run, false),
     }
 }
 
@@ -521,7 +567,7 @@ pub fn run_mise(command: MiseCommand) -> Result<()> {
             MiseCommand::List => mise::list(),
             MiseCommand::Config => mise::config(),
             MiseCommand::Status => mise::MISE.status(),
-            MiseCommand::Install { dry_run } => install_item(&mise::MISE, false, dry_run),
+            MiseCommand::Install { dry_run } => install_item(&mise::MISE, false, dry_run, false),
             MiseCommand::Update { dry_run } => {
                 let state = mise::MISE.state()?;
                 if !state.is_lums() {
@@ -530,9 +576,9 @@ pub fn run_mise(command: MiseCommand) -> Result<()> {
                     }
                     bail!(NOT_INSTALLED);
                 }
-                update_item(&mise::MISE, dry_run)
+                update_item(&mise::MISE, dry_run, false)
             }
-            MiseCommand::Uninstall { dry_run } => uninstall_item(&mise::MISE, dry_run),
+            MiseCommand::Uninstall { dry_run } => uninstall_item(&mise::MISE, dry_run, false),
         }
     })()
     .context("mise")
@@ -550,7 +596,7 @@ pub fn run_homebrew(command: HomebrewCommand) -> Result<()> {
             HomebrewCommand::Config => homebrew::config(),
             HomebrewCommand::Status => homebrew::HOMEBREW.status(),
             HomebrewCommand::Install { dry_run } => {
-                install_item(&homebrew::HOMEBREW, false, dry_run)
+                install_item(&homebrew::HOMEBREW, false, dry_run, false)
             }
             HomebrewCommand::Update { dry_run } => {
                 let state = homebrew::HOMEBREW.state()?;
@@ -560,9 +606,11 @@ pub fn run_homebrew(command: HomebrewCommand) -> Result<()> {
                     }
                     bail!(NOT_INSTALLED);
                 }
-                update_item(&homebrew::HOMEBREW, dry_run)
+                update_item(&homebrew::HOMEBREW, dry_run, false)
             }
-            HomebrewCommand::Uninstall { dry_run } => uninstall_item(&homebrew::HOMEBREW, dry_run),
+            HomebrewCommand::Uninstall { dry_run } => {
+                uninstall_item(&homebrew::HOMEBREW, dry_run, false)
+            }
         }
     })()
     .context("homebrew")
@@ -573,9 +621,21 @@ pub fn run_setup(command: SetupCommand) -> Result<()> {
     match command {
         SetupCommand::List => list(group),
         SetupCommand::Status { names } => status(group, &names),
-        SetupCommand::Install { names, dry_run } => install(group, &names, false, dry_run),
-        SetupCommand::Update { names, dry_run } => update(group, &names, dry_run),
-        SetupCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
+        SetupCommand::Install {
+            names,
+            dry_run,
+            yes,
+        } => install(group, &names, false, dry_run, !yes),
+        SetupCommand::Update {
+            names,
+            dry_run,
+            yes,
+        } => update(group, &names, dry_run, !yes),
+        SetupCommand::Uninstall {
+            names,
+            dry_run,
+            yes,
+        } => uninstall(group, &names, dry_run, !yes),
     }
 }
 
@@ -586,9 +646,14 @@ fn each(
 ) -> Result<()> {
     let mut failed = Vec::new();
     for &item in items {
-        let Err(error) = act(item).context(item.name()) else {
-            continue;
+        let error = match act(item) {
+            Ok(()) => continue,
+            Err(error) => error,
         };
+        if interrupted(&error) || error.downcast_ref::<NoTerminal>().is_some() {
+            return Err(error.context(item.name()));
+        }
+        let error = error.context(item.name());
         if items.len() == 1 {
             return Err(error);
         }
@@ -641,7 +706,13 @@ fn status(group: Group, names: &[String]) -> Result<()> {
     each(&group.named(names, "status")?, |item| item.status())
 }
 
-fn install(group: Group, names: &[String], force: bool, dry_run: bool) -> Result<()> {
+fn install(
+    group: Group,
+    names: &[String],
+    force: bool,
+    dry_run: bool,
+    confirm: bool,
+) -> Result<()> {
     let everything = names.is_empty();
     if everything {
         ensure!(
@@ -658,7 +729,7 @@ fn install(group: Group, names: &[String], force: bool, dry_run: bool) -> Result
         if everything && matches!(item.state()?, State::Unavailable(_)) {
             return Ok(());
         }
-        install_item(item, force, dry_run)
+        install_item(item, force, dry_run, confirm)
     })
 }
 
@@ -669,12 +740,13 @@ fn ensure_platform(item: &dyn Item) -> Result<()> {
     Ok(())
 }
 
-fn install_item(item: &'static dyn Item, force: bool, dry_run: bool) -> Result<()> {
+fn install_item(item: &'static dyn Item, force: bool, dry_run: bool, confirm: bool) -> Result<()> {
     ensure_platform(item)?;
     let mut run = Run {
         name: item.name(),
         force,
         dry_run,
+        confirm,
         ..Run::default()
     };
     let done = item.install(&mut run);
@@ -682,7 +754,7 @@ fn install_item(item: &'static dyn Item, force: bool, dry_run: bool) -> Result<(
 }
 
 /// Update what is named, or everything in the group that lum installed.
-fn update(group: Group, names: &[String], dry_run: bool) -> Result<()> {
+fn update(group: Group, names: &[String], dry_run: bool, confirm: bool) -> Result<()> {
     let everything = names.is_empty();
     let items = if everything {
         group.items()
@@ -700,15 +772,16 @@ fn update(group: Group, names: &[String], dry_run: bool) -> Result<()> {
             }
             bail!(NOT_INSTALLED);
         }
-        update_item(item, dry_run)
+        update_item(item, dry_run, confirm)
     })
 }
 
-fn update_item(item: &'static dyn Item, dry_run: bool) -> Result<()> {
+fn update_item(item: &'static dyn Item, dry_run: bool, confirm: bool) -> Result<()> {
     ensure_platform(item)?;
     let mut run = Run {
         name: item.name(),
         dry_run,
+        confirm,
         ..Run::default()
     };
     let done = item
@@ -717,16 +790,30 @@ fn update_item(item: &'static dyn Item, dry_run: bool) -> Result<()> {
     run.end(done)
 }
 
-fn uninstall(group: Group, names: &[String], dry_run: bool) -> Result<()> {
+fn uninstall(group: Group, names: &[String], dry_run: bool, confirm: bool) -> Result<()> {
     each(&group.named(names, "uninstall")?, |item| {
-        uninstall_item(item, dry_run)
+        uninstall_item(item, dry_run, confirm)
     })
 }
 
-fn uninstall_item(item: &'static dyn Item, dry_run: bool) -> Result<()> {
+fn uninstall_item(item: &'static dyn Item, dry_run: bool, confirm: bool) -> Result<()> {
     ensure_platform(item)?;
     if let Some(reason) = item.uninstall_refusal() {
         bail!("{reason}");
+    }
+    if confirm && !dry_run {
+        ensure_terminal()?;
+        let mut preview = Run {
+            name: item.name(),
+            dry_run: true,
+            ..Run::default()
+        };
+        let done = item.uninstall(&mut preview);
+        preview.end(done)?;
+        if !ask(&format!("Uninstall {}?", item.name()))? {
+            println!("\u{2022} {}: skipped", item.name());
+            return Ok(());
+        }
     }
     let mut run = Run {
         name: item.name(),
@@ -740,4 +827,46 @@ fn uninstall_item(item: &'static dyn Item, dry_run: bool) -> Result<()> {
 /// A line of `status`.
 pub(crate) fn field(label: &str, value: impl Display) {
     println!("{label:<18} {value}");
+}
+
+/// The command needs a terminal to ask in, and there is none.
+#[derive(Debug)]
+struct NoTerminal;
+
+impl Display for NoTerminal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(
+            "lum setup asks before it changes anything and needs a terminal to ask in;              pass --yes to skip the question or --dry-run to see what would change",
+        )
+    }
+}
+
+impl std::error::Error for NoTerminal {}
+
+fn ensure_terminal() -> Result<()> {
+    if std::io::stdin().is_terminal() {
+        Ok(())
+    } else {
+        Err(NoTerminal.into())
+    }
+}
+
+/// Asks a yes/no question, no by default. Esc answers no.
+fn ask(question: &str) -> Result<bool> {
+    ensure_terminal()?;
+    match Confirm::new(question).with_default(false).prompt() {
+        Ok(yes) => Ok(yes),
+        // Esc answers no.
+        Err(InquireError::OperationCanceled) => Ok(false),
+        Err(InquireError::NotTTY) => Err(NoTerminal.into()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Whether the user pressed Ctrl-C at a question.
+fn interrupted(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<InquireError>(),
+        Some(InquireError::OperationInterrupted)
+    )
 }
