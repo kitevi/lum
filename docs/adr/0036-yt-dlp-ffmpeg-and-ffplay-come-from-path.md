@@ -1,10 +1,10 @@
 # yt-dlp, ffmpeg and ffplay Come From PATH
 
-Status: Accepted. Supersedes ADR-0009 and the auto-provisioning in ADR-0005.
+Status: Accepted. Supersedes ADR-0009, which is gone, and the auto-provisioning that ADR-0005 had.
 
 ## Context
 
-`lum yt` runs yt-dlp for every command and needs ffmpeg for `video`, where yt-dlp merges video and audio with it. `lum radio` plays through ffplay. When one of them was not on `PATH`, lum downloaded it into `data_dir()/deps/`: yt-dlp from its latest GitHub release, checked again at most once a day (ADR-0005), and ffmpeg from BtbN's builds on Linux and Windows and from martin-riedl.de's on macOS, downloaded again after 14 days, with ffplay taken from the same archive when it held one (ADR-0009). The downloads were trusted over HTTPS, without checksums.
+`lum yt` runs yt-dlp for every command and needs ffmpeg for `video`, where yt-dlp merges video and audio with it. `lum radio` plays through ffplay. When one of them was not on `PATH`, lum downloaded it into `data_dir()/deps/`: yt-dlp from its latest GitHub release, checked again at most once a day, and ffmpeg from BtbN's builds on Linux and Windows and from martin-riedl.de's on macOS, downloaded again after 14 days, with ffplay taken from the same archive when it held one. The downloads were trusted over HTTPS, without checksums.
 
 Two gaps showed in that path:
 

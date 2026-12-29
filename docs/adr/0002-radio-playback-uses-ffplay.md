@@ -1,10 +1,10 @@
 # Radio Playback Uses ffplay
 
-Status: Accepted (YouTube station resolution removed by ADR-0031). ADR-0014 adds a runner that supervises ffplay, ADR-0022 brings pause back through the tray, and ADR-0036 takes ffplay from `$PATH` only.
+Status: Accepted (YouTube station resolution removed by ADR-0031). ADR-0014 adds a runner that supervises ffplay, ADR-0022 adds pause, in the tray, and ADR-0036 takes ffplay from `$PATH` only.
 
 ## Context
 
-`lum radio` reimplements the old `ruv` workflow: list built-in stations, play a station, stop playback, and check status. The command line's pause and resume were later removed by ADR-0010, and ADR-0022 brought pause back as the tray's Stop/Play toggle.
+`lum radio` reimplements the old `ruv` workflow: list built-in stations, play a station, stop playback, and check status. Pausing is left to the tray (ADR-0022).
 
 The first Rust implementation direction used a pure Rust foreground playback stack:
 
@@ -44,7 +44,7 @@ This greatly reduces implementation surface area and dependency surface for radi
 
 `lum radio play <code>` starts a hidden runner, detached, that supervises `ffplay` (ADR-0014), and records `radio-player.json` state containing the runner's process id, its start time when available, the station code and description and, since ADR-0022, whether playback is paused.
 
-`stop` ends the remembered runner, which kills its `ffplay`, and clears state. The command line has no pause or resume (ADR-0010); the tray's Stop/Play toggle pauses (ADR-0022).
+`stop` ends the remembered runner, which kills its `ffplay`, and clears state. The command line has no pause or resume; the tray's Stop/Play toggle pauses (ADR-0022).
 
 `status` is based on lum's remembered state plus a process identity/aliveness check. Lum verifies the remembered PID still looks like the runner (like ffplay, for state written before runners existed) and, when start time is known, that it is the same process instance. It is intentionally simpler than a full playback telemetry channel.
 

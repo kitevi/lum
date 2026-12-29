@@ -8,7 +8,7 @@ Accepted
 
 Resolving a YouTube link to its channel RSS feed was a repeated manual workflow: take a video or channel link, find the canonical `channel_id` (`UC...`, 24 characters) and build `https://www.youtube.com/feeds/videos.xml?channel_id=<id>`. It was done by curling channel HTML and grepping for `"channelId":"UC..."`, which is brittle (YouTube markup changes, JS-heavy pages, crawler blocks) and makes the user know which meta field to trust.
 
-`lum yt` already shells out to `yt-dlp` with auto-provisioning (ADR-0005), and yt-dlp understands every URL shape involved, so reusing it needs no new dependency (`AGENTS.md`: prefer dependencies over own code).
+`lum yt` already shells out to `yt-dlp` (ADR-0005), and yt-dlp understands every URL shape involved, so reusing it needs no new dependency (`AGENTS.md`: prefer dependencies over own code).
 
 ## Decision
 

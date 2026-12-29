@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Reverses the "no paused state" part of ADR-0010 and builds on the runner of ADR-0014.
+Accepted. Builds on the runner of ADR-0014.
 
 ## Context
 
@@ -49,7 +49,7 @@ Options considered:
 ## Consequences
 
 - Cost on Linux: 21 more crates and about 690 KB more binary, with no new shared libraries or CI packages. Windows adds 14 crates and macOS 33.
-- ADR-0010's two-state lifecycle no longer holds: a loaded station is playing or paused. The runner owns the flag and nothing is added to the CLI. ADR-0002 still holds: ffplay plays the audio.
+- A loaded station is playing or paused. The runner owns the flag and nothing is added to the CLI. ADR-0002 still holds: ffplay plays the audio.
 - Resume rejoins the live stream, so ADR-0020's 5s of leading silence returns each time.
 - The icon needs a tray host. Stock GNOME has none without the AppIndicator extension; without a host the icon is invisible and playback is unaffected.
 - A switch removes the icon and shows a new one, because it belongs to a new process. For an instant both runners exist; a station's 5s of leading silence covers it.
