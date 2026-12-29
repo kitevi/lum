@@ -1,6 +1,6 @@
 # Tern's Configuration
 
-`lum dotfiles install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, three plugins and the font. How the command works is in [`../README.md`](../README.md).
+`lum dotfiles install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, four plugins and the font. How the command works is in [`../README.md`](../README.md).
 
 The setup is changed in `config/`, not in Tern. Tern itself comes from `lum homebrew install` on a Mac, and from the package manager or its own installer elsewhere.
 
@@ -24,6 +24,7 @@ An install also deletes what Tern saves in `settings.json` beside its options, s
 | `always-a-tab` | opens a new tab when the last one closes; not twice within a second, or a shell that ends as it starts would be started without end |
 | `drop-into-app` | types the path of a file dropped near a pane's edge into the program running there, where Tern would open the file beside it; only in a tab with a single pane, and not for a name with control characters, which could run a command at a prompt |
 | `ssh-colors` | tints a pane red while `ssh` is connected to a `PROD-` host, green for a `TEST-` one; Tern does not show the background color a shell asks for (OSC 11) |
+| `open-in-vscode` | opens Ctrl-clicked file links in VS Code at the linked line instead of Tern's editor; other opens stay in Tern, and a machine without `code` on `PATH` falls back to Tern's editor |
 | `settings` | see below |
 
 A plugin's manifest comes last in its part, since a running Tern loads the plugin as soon as that is there.

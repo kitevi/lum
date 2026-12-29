@@ -52,6 +52,13 @@ pub(super) const TERN: App = App {
                 built_in!("plugins/ssh-colors/plugin.toml"),
             ]),
         },
+        Part {
+            name: "open-in-vscode",
+            source: Source::BuiltIn(&[
+                built_in!("plugins/open-in-vscode/window.luau"),
+                built_in!("plugins/open-in-vscode/plugin.toml"),
+            ]),
+        },
         // After the theme, which it names.
         Part {
             name: "settings",

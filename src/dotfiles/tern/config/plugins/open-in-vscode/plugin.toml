@@ -1,0 +1,7 @@
+schema = 1
+id = "open-in-vscode"
+name = "Open in VS Code"
+version = "0.1.0"
+description = "Opens file links in VS Code at the linked line instead of Tern's editor."
+icon = "file"
+window = "window.luau"
