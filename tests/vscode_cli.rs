@@ -41,6 +41,18 @@ fn vs_code_gets_the_extension_once() {
         let path = manifest[file].as_str().unwrap().trim_start_matches("./");
         assert!(!packaged(&home, path).is_empty());
     }
+    assert!(!packaged(&home, "README.md").is_empty());
+    assert!(
+        manifest["categories"]
+            .as_array()
+            .is_some_and(|it| !it.is_empty())
+    );
+    assert!(
+        manifest["keywords"]
+            .as_array()
+            .is_some_and(|it| !it.is_empty())
+    );
+    assert!(manifest["repository"]["url"].is_string());
     let version = manifest["version"].as_str().unwrap();
     assert_ne!(version, "0.0.0");
 

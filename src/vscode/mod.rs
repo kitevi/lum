@@ -13,8 +13,9 @@ pub(crate) struct Ctagapult;
 const ID: &str = "kitevi.ctagapult";
 
 /// The extension's folder. The manifest has `NO_VERSION` where its version goes.
-const FILES: [(&str, &str); 3] = [
+const FILES: [(&str, &str); 4] = [
     ("package.json", include_str!("ctagapult/package.json")),
+    ("README.md", include_str!("ctagapult/README.md")),
     ("extension.js", include_str!("ctagapult/extension.js")),
     ("icon.svg", include_str!("ctagapult/icon.svg")),
 ];

@@ -5,11 +5,35 @@
   "version": "0.0.0",
   "publisher": "kitevi",
   "license": "MIT",
+  "author": "kitevi",
   "icon": "icon.svg",
+  "galleryBanner": {
+    "color": "#16161E",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Other"],
+  "categories": ["Programming Languages", "Other"],
+  "keywords": [
+    "ctags",
+    "ripgrep",
+    "go to definition",
+    "ctrl+click",
+    "code navigation",
+    "definitions",
+    "language server"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kitevi/lum.git",
+    "directory": "src/vscode/ctagapult"
+  },
+  "homepage": "https://github.com/kitevi/lum/tree/main/src/vscode/ctagapult",
+  "bugs": {
+    "url": "https://github.com/kitevi/lum/issues"
+  },
+  "extensionKind": ["workspace"],
   "activationEvents": ["onStartupFinished"],
   "main": "./extension.js"
 }

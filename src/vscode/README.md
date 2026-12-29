@@ -33,7 +33,7 @@ Ctrl+click, `F12`, Peek Definition and `gd` of the Vim extension all ask it.
 
 ## Changing It
 
-`ctagapult/` is the extension: one file of plain JavaScript, with nothing to build or download. This opens a window that has it straight from the folder:
+`ctagapult/` is the extension: one file of plain JavaScript, with nothing to build or download. Its `README.md` is what VS Code shows on the extension's Details page. This opens a window that has it straight from the folder:
 
 ```sh
 code --extensionDevelopmentPath="$PWD/src/vscode/ctagapult" .
