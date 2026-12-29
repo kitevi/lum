@@ -44,6 +44,8 @@ Tern saves only what differs from its defaults, so `config/settings.json` is the
 | `font_family` | Tern's own | see above |
 | `font_size`, `ui_font_size` | 13 for both | 16 in the terminal, 13 around it |
 | `scroll_speed` | 100 | 133 |
+| `smooth_scroll` | on | off: a wheel step draws one frame, not a glide of them |
+| `reduce_motion` | as the system | on: Tern's animations for a working agent (progress line, tab icon and title) redraw the window 60 times a second |
 | `link_click`, `link_target` | a click opens a link in Tern | Ctrl-click (`⌘` on macOS) opens it in the browser |
 | `github_links` | pull requests, issues and Actions runs open as Tern's own blocks | off |
 | `new_tabs` | start in the current folder | start in the home folder |
@@ -55,6 +57,7 @@ Tern saves only what differs from its defaults, so `config/settings.json` is the
 | `lsp.enabled`, `files.online` | on | off: no language servers, no online lookups for data files |
 | `git.auto_fetch_minutes` | 5 | off |
 | `share_sessions`, `crash_reports` | on | off |
+| `tray_icon` | on | off: the icon is a process of its own, of about 58 MB |
 | `auto_update`, `update_tools`, `whats_new` | on | off, on every OS: Tern updates when you check for updates in it, or through the package manager |
 
 Shortcuts are Tern's own.
