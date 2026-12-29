@@ -1,23 +1,15 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::{Duration, SystemTime},
-};
+use std::{fs, path::Path};
 
 use anyhow::{Context, Result};
-use tracing_appender::non_blocking::WorkerGuard;
+use tracing_appender::{
+    non_blocking::WorkerGuard,
+    rolling::{RollingFileAppender, Rotation},
+};
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
-const RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-
 pub fn init() -> Result<WorkerGuard> {
-    let log_dir = log_dir()?;
-    fs::create_dir_all(&log_dir)
-        .with_context(|| format!("failed to create log directory {}", log_dir.display()))?;
-    cleanup_old_logs(&log_dir, SystemTime::now())?;
-
-    let file_appender = tracing_appender::rolling::daily(&log_dir, "lum.log");
-    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+    let log_dir = crate::paths::log_dir()?;
+    let (non_blocking, guard) = tracing_appender::non_blocking(appender(&log_dir)?);
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     tracing_subscriber::registry()
@@ -29,34 +21,16 @@ pub fn init() -> Result<WorkerGuard> {
     Ok(guard)
 }
 
-pub fn log_dir() -> Result<PathBuf> {
-    crate::paths::log_dir()
-}
-
-fn cleanup_old_logs(dir: &Path, now: SystemTime) -> Result<()> {
-    if !dir.exists() {
-        return Ok(());
-    }
-
-    for entry in fs::read_dir(dir)
-        .with_context(|| format!("failed to read log directory {}", dir.display()))?
-    {
-        let entry = entry?;
-        let path = entry.path();
-        let metadata = entry.metadata()?;
-        let modified = metadata.modified()?;
-        if should_delete_log_file(&path, modified, now) {
-            fs::remove_file(&path)
-                .with_context(|| format!("failed to remove old log {}", path.display()))?;
-        }
-    }
-
-    Ok(())
-}
-
-fn should_delete_log_file(path: &Path, modified: SystemTime, now: SystemTime) -> bool {
-    path.extension().and_then(|ext| ext.to_str()) == Some("log")
-        && now.duration_since(modified).unwrap_or_default() > RETENTION
+/// A log file for each day, of which only the newest stay.
+fn appender(dir: &Path) -> Result<RollingFileAppender> {
+    fs::create_dir_all(dir)
+        .with_context(|| format!("failed to create log directory {}", dir.display()))?;
+    RollingFileAppender::builder()
+        .rotation(Rotation::DAILY)
+        .filename_prefix("lum.log")
+        .max_log_files(7)
+        .build(dir)
+        .with_context(|| format!("failed to log to {}", dir.display()))
 }
 
 #[cfg(test)]
@@ -64,18 +38,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn log_dir_ends_with_logs() {
-        assert_eq!(log_dir().unwrap().file_name().unwrap(), "logs");
-    }
-
-    #[test]
-    fn retention_deletes_only_log_files_older_than_seven_days() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(10 * 24 * 60 * 60);
-        let old = SystemTime::UNIX_EPOCH;
-        let fresh = now - Duration::from_secs(60);
-
-        assert!(should_delete_log_file(Path::new("lum.log"), old, now));
-        assert!(!should_delete_log_file(Path::new("lum.log"), fresh, now));
-        assert!(!should_delete_log_file(Path::new("notes.txt"), old, now));
+    fn old_logs_are_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        for day in 10..30 {
+            fs::write(dir.path().join(format!("lum.log.2026-01-{day}")), "").unwrap();
+        }
+        let _appender = appender(dir.path()).unwrap();
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 7);
     }
 }
