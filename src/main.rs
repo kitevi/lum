@@ -59,7 +59,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Env { command } => env::run(command),
         Commands::GitId { command } => git_id::run(command),
         Commands::Vscode { command } => items::run_vscode(command),
-        Commands::Config { command } => items::run_config(command),
+        Commands::Configuration { command } => items::run_configuration(command),
         Commands::Mise { command } => items::run_mise(command),
         Commands::Homebrew { command } => items::run_homebrew(command),
         Commands::Font => dotfiles::install_font(),

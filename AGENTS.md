@@ -11,7 +11,7 @@
 
 ## Platform Support
 
-- **Gate execution, not visibility.** Commands, setup and config items, and list entries are visible on every platform. Check platform support when running (or in `state`/`plan`, returning `unavailable`) and fail with a clear message; do not hide them with `#[cfg(...)]`, catalog filters or list filters.
+- **Gate execution, not visibility.** Commands, setup and configuration items, and list entries are visible on every platform. Check platform support when running (or in `state`/`plan`, returning `unavailable`) and fail with a clear message; do not hide them with `#[cfg(...)]`, catalog filters or list filters.
 
 ## CLI Conventions
 
@@ -32,7 +32,7 @@ Before changing a subsystem, read its local README:
 - `src/display/README.md` for the `lum display` subcommand.
 - `src/env/README.md` for the `lum env` subcommand.
 - `src/git_id/README.md` for the `lum git-id` subcommand.
-- `src/items/README.md` for the `lum vscode`, `lum config` and `lum setup` subcommands, and then the README it names for what you change.
+- `src/items/README.md` for the `lum vscode`, `lum configuration` and `lum setup` subcommands, and then the README it names for what you change.
 - `src/mise/README.md` for the `lum mise` subcommand.
 - `src/homebrew/README.md` for the `lum homebrew` subcommand.
 - `src/k1/README.md` for the `k1` setup item.

@@ -96,7 +96,7 @@ impl Item for App {
         }
         if state != State::Installed {
             println!(
-                "Run `lum config install {}` to put lum's configuration in place.",
+                "Run `lum configuration install {}` to put lum's configuration in place.",
                 self.name
             );
         }

@@ -1,4 +1,4 @@
-//! The commands that `lum vscode`, `lum config` and `lum setup` share. What each item does has a
+//! The commands that `lum vscode`, `lum configuration` and `lum setup` share. What each item does has a
 //! test file of its own.
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
@@ -36,7 +36,7 @@ fn a_list_is_in_order_of_category_and_name() {
     let home = home();
     for (group, column, some) in [
         ("vscode", "VERSION  ", &["blood", "ctagapult"][..]),
-        ("config", "OWNERSHIP", &["mpv", "tern"]),
+        ("configuration", "OWNERSHIP", &["mpv", "tern"]),
         (
             "setup",
             "OWNERSHIP",
@@ -78,13 +78,13 @@ fn an_update_without_names_is_for_what_lum_installed() {
 #[test]
 fn one_that_fails_does_not_stop_the_others() {
     let home = home();
-    home.lum(&["config", "install", "mpv", "tern"])
+    home.lum(&["configuration", "install", "mpv", "tern"])
         .code(1)
         .stdout(contains("✓ tern: installed theme"))
         .stderr(starts_with("mpv: mpv is not on PATH").and(contains("failed: mpv\n")));
 
     // The error of a single one is all there is to say.
-    home.lum(&["config", "install", "mpv"])
+    home.lum(&["configuration", "install", "mpv"])
         .code(1)
         .stderr(contains("mpv is not on PATH").and(contains("failed: ").not()));
 }
@@ -103,10 +103,10 @@ fn a_name_that_the_group_does_not_have_stops_everything() {
         ),
         (
             &["setup", "install", "mpv"],
-            "mpv is a config item; use `lum config install mpv`",
+            "mpv is a configuration item; use `lum configuration install mpv`",
         ),
         (
-            &["config", "install", "zsh"],
+            &["configuration", "install", "zsh"],
             "zsh is a setup item; use `lum setup install zsh`",
         ),
         (
@@ -127,7 +127,7 @@ fn a_name_that_the_group_does_not_have_stops_everything() {
     for args in [
         &["setup", "uninstall", "zsh", "nope"][..],
         &["setup", "status", "nope"],
-        &["config", "status", "nope"],
+        &["configuration", "status", "nope"],
     ] {
         home.lum(args)
             .code(1)

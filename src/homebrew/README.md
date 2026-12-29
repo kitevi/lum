@@ -40,7 +40,7 @@ Homebrew may quit an app to uninstall it, but never the terminal that lum runs i
 Change `config/Brewfile`, run `cargo local-install`, then `lum homebrew install`. The list is public.
 
 - Command-line tools go on [mise's list](../mise/README.md) instead, except `mpv` on macOS: mise's build disables Cocoa, so Homebrew provides it there. This Brewfile holds macOS `mpv`, casks and taps.
-- Tern, the terminal, is the cask `stencil-tern`; the formula named `tern` is something else. `lum config` keeps its configuration.
+- Tern, the terminal, is the cask `stencil-tern`; the formula named `tern` is something else. `lum configuration` keeps its configuration.
 - mGBA (`mgba-app`) and Snes9x (`snes9x`) are casks for macOS. lum no longer installs them itself.
 - Homebrew loads nothing from a tap other than its own unless it is told to trust it. `trusted: true` does that for the one app.
 

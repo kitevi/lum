@@ -1,6 +1,6 @@
 # mpv's Configuration
 
-`lum config install mpv` gives mpv uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. How the command works is in [`../README.md`](../README.md).
+`lum configuration install mpv` gives mpv uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. How the command works is in [`../README.md`](../README.md).
 
 mpv itself comes from `lum mise install`, along with the ffmpeg and Python 3 its scripts need. Without mpv on `PATH`, `install` and `update` fail before changing anything and `list` says `unavailable`. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
 
@@ -10,7 +10,7 @@ mpv itself comes from `lum mise install`, along with the ffmpeg and Python 3 its
 
 Everything in the folder is configuration but what mpv and SponsorBlock write themselves:
 
-- `scripts/sponsorblock_shared/sponsorblock.txt` is the ID SponsorBlock submits segments and votes under. It makes another when that is gone, but not the same. After `lum config uninstall mpv` it is all that is left, and mpv says at every start that it `Cannot find main.*` in its folder. Delete `scripts/` to give up the ID and the message.
+- `scripts/sponsorblock_shared/sponsorblock.txt` is the ID SponsorBlock submits segments and votes under. It makes another when that is gone, but not the same. After `lum configuration uninstall mpv` it is all that is left, and mpv says at every start that it `Cannot find main.*` in its folder. Delete `scripts/` to give up the ID and the message.
 - `watch_later/`, `watch_history.jsonl` and `command_history.txt` are where playback stopped and mpv's histories. mpv keeps them here on macOS, and in `~/.local/state/mpv` on Linux.
 
 ## Settings
@@ -28,7 +28,7 @@ Everything in the folder is configuration but what mpv and SponsorBlock write th
 
 ## Scripts
 
-They come from GitHub, and every `lum config install mpv` brings the newest commit of each:
+They come from GitHub, and every `lum configuration install mpv` brings the newest commit of each:
 
 | Part | Repository | Installed as |
 | --- | --- | --- |
@@ -97,4 +97,4 @@ lum turns the border off, so nothing outside the window takes a press. Under Way
 
 ## Tests
 
-Image mode, with its profiles switching and its keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` pointing there, both `lum config install mpv` and `mpv` leave your own setup alone.
+Image mode, with its profiles switching and its keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` pointing there, both `lum configuration install mpv` and `mpv` leave your own setup alone.

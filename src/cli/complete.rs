@@ -15,8 +15,8 @@ pub(super) fn stations<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
         .collect()
 }
 
-pub(super) fn config<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    items(Group::Config)
+pub(super) fn configuration<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
+    items(Group::Configuration)
 }
 
 pub(super) fn setup<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {

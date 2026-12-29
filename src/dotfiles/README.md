@@ -1,6 +1,6 @@
 # mpv and Tern
 
-`lum config install mpv tern` keeps the configuration of [mpv](https://mpv.io) and [Tern](https://stencil.so/tern) exactly as lum has it. After it the app's config folder holds lum's configuration and no other: what differs is replaced and what lum does not have is deleted, whoever put it there. What was there before makes no difference. Others' scripts come from GitHub, and every install brings their newest commits; until there is a newer one, another run changes nothing. Tern's plugins are installed and removed through Tern's own `tern plugin` commands, so Tern loads, orders and reloads them itself.
+`lum configuration install mpv tern` keeps the configuration of [mpv](https://mpv.io) and [Tern](https://stencil.so/tern) exactly as lum has it. After it the app's config folder holds lum's configuration and no other: what differs is replaced and what lum does not have is deleted, whoever put it there. What was there before makes no difference. Others' scripts come from GitHub, and every install brings their newest commits; until there is a newer one, another run changes nothing. Tern's plugins are installed and removed through Tern's own `tern plugin` commands, so Tern loads, orders and reloads them itself.
 
 It does not install the apps. When one is not on `PATH`, `install` and `update` fail before changing anything, `list` and `status` say `unavailable`, and `uninstall` still removes the configuration; `lum mise install` installs ffmpeg, Python 3 and, on Linux, mpv; on a Mac `lum homebrew install` installs mpv and Tern. [mise](../mise/README.md)'s and [Homebrew](../homebrew/README.md)'s config folders are kept with the same code. [zsh](../zsh/README.md)'s files are not, since they are not all lum's.
 
@@ -11,7 +11,7 @@ What lum has for each app, and why, is in the app's own README:
 
 ## What the Commands Do
 
-The commands are those of [`lum config`](../items/README.md).
+The commands are those of [`lum configuration`](../items/README.md).
 
 - `install` fetches the newest commit of each script, and changes nothing when that fails. Then it deletes what is not lum's, writes the files that are missing or differ, installs or reinstalls the app's plugins through the app, has a running app take them over, and installs the app's font. At the end it names what is left to do, such as `tern restart` or an optional program to install.
 - `update` does the same, but only where the configuration is lum's already. It brings the newest scripts, and lum's own files as this lum has them. A change to those needs a newer lum first.
@@ -43,13 +43,13 @@ Tern's four plugins are `Plugin` entries in `tern/mod.rs` instead of parts. Each
 
 ## Changing a Configuration
 
-Change the app's `config/`, run `cargo local-install`, then `lum config install <app>`. What you take out of `config/` is deleted from each machine with its next install. Whatever is in it is public.
+Change the app's `config/`, run `cargo local-install`, then `lum configuration install <app>`. What you take out of `config/` is deleted from each machine with its next install. Whatever is in it is public.
 
 A new file also goes into a part, or into a `Plugin` for a Tern plugin. A new app is a folder like `mpv/`, with an `App` in its `mod.rs`, a `config/` and a README, and an entry in `APPS` in `catalog.rs`. It is listed everywhere and `unavailable` on systems not in `systems`, as mpv is on Windows. Its `mark` must never change, or lum no longer knows what an older one installed.
 
 ## Tests
 
-`tests/config_cli.rs` runs on Linux and macOS without network access or any of the apps. It compares whole folders, so it also fails when a file in `config/` is in no part.
+`tests/configuration_cli.rs` runs on Linux and macOS without network access or any of the apps. It compares whole folders, so it also fails when a file in `config/` is in no part.
 
 - `HOME`, the XDG variables and those of the apps, such as `MPV_HOME`, keep everything in a temporary folder.
 - `LUM_DOTFILES_TEST_ARCHIVE_<NAME>`, for example `..._MPV_SPONSORBLOCK` for `po5/mpv_sponsorblock`, names a file to take in place of GitHub's archive.

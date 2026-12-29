@@ -5,7 +5,7 @@
 The most useful commands for new users are:
 
 - `lum vscode` — give VS Code lum's own extensions. See [VS Code](#vs-code).
-- `lum config` — keep mpv and Tern configuration exactly as lum has it. See [Config](#config).
+- `lum configuration` — keep mpv and Tern configuration exactly as lum has it. See [Configuration](#configuration).
 - `lum mise` — own mise and the runtimes and tools in its global config. See [Mise](#mise).
 - `lum homebrew` — own Homebrew and what is on its list. See [Homebrew](#homebrew).
 - `lum font` — install Tern's DMCA Sans Serif font with Fontist, through mise.
@@ -212,7 +212,7 @@ lum mise uninstall                # removes lum's config and uninstalls its tool
 
 `install` installs mise itself where it is missing, writes lum's config folder anew and deletes anything else in it, then runs `mise install` and `mise prune`. `update` upgrades only when something on the list is outdated. `uninstall` removes lum's config and prunes what was on it. See `src/mise/README.md`.
 
-Fontist is a Ruby gem on that list, so `lum mise install` puts Ruby and Fontist in place. `lum font` runs `mise exec -- fontist install "DMCA Sans Serif" --location user --update-fontconfig` for Tern's font, and `lum config install tern` runs it too.
+Fontist is a Ruby gem on that list, so `lum mise install` puts Ruby and Fontist in place. `lum font` runs `mise exec -- fontist install "DMCA Sans Serif" --location user --update-fontconfig` for Tern's font, and `lum configuration install tern` runs it too.
 
 Blood's compiler is on that list too. It needs Clang 16 or newer; on Linux, `blood run` and `blood test` also need lld (on Arch: `sudo pacman -S clang lld`), and on macOS Clang comes with the Xcode Command Line Tools. `lum vscode install blood` gives VS Code its syntax highlighting.
 
@@ -234,9 +234,9 @@ lum homebrew uninstall            # removes lum's Brewfile and uninstalls its pa
 
 On a Mac, mGBA (`mgba-app`) and Snes9x (`snes9x`) are casks on that list. lum no longer installs desktop apps itself; old `lum packages` installs, launchers and `apps-state.json` are left alone and can be deleted by hand. Keep ROMs in `~/ROMs` so `lum backup create roms` backs up games and saves; see `src/backup/README.md`.
 
-## Config
+## Configuration
 
-`lum config` keeps the configuration of [mpv](https://mpv.io) and [Tern](https://stencil.so/tern) exactly as lum has it. Both are all lum's: an install replaces what differs and deletes whatever lum does not have in the app's config folder, whoever put it there. What the app keeps for itself, such as history and sessions, stays.
+`lum configuration` keeps the configuration of [mpv](https://mpv.io) and [Tern](https://stencil.so/tern) exactly as lum has it. Both are all lum's: an install replaces what differs and deletes whatever lum does not have in the app's config folder, whoever put it there. What the app keeps for itself, such as history and sessions, stays.
 
 | Name | What it does | Runs on |
 | --- | --- | --- |
@@ -246,14 +246,14 @@ On a Mac, mGBA (`mgba-app`) and Snes9x (`snes9x`) are casks on that list. lum no
 Every item is listed on every system; on one it does not support it is `unavailable`, and named commands fail with the reason.
 
 ```sh
-lum config list                     # how each configuration stands
-lum config status mpv               # fetch scripts and show what an install would change
-lum config install mpv --dry-run    # what would be installed and uninstalled
-lum config install mpv              # safe to repeat, and says when it is up to date
-lum config install                  # installs both configurations
-lum config update                   # updates what lum has configured
-lum config update mpv               # updates what is named
-lum config uninstall tern           # removes lum's configuration
+lum configuration list                     # how each configuration stands
+lum configuration status mpv               # fetch scripts and show what an install would change
+lum configuration install mpv --dry-run    # what would be installed and uninstalled
+lum configuration install mpv              # safe to repeat, and says when it is up to date
+lum configuration install                  # installs both configurations
+lum configuration update                   # updates what lum has configured
+lum configuration update mpv               # updates what is named
+lum configuration uninstall tern           # removes lum's configuration
 ```
 
 `list` stays offline and counts extras and missing parts; `status <name>` fetches scripts and shows what an install would change. `install` without names goes through both; `uninstall` always takes a name. Tern's plugins are installed and removed through `tern plugin install` and `tern plugin remove`, so Tern loads and reloads them itself.
@@ -261,7 +261,7 @@ lum config uninstall tern           # removes lum's configuration
 - **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
 - **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, four small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. The font comes from Fontist through mise, so `lum mise install` must have put Fontist in place; `lum font` installs the font alone. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
 
-`lum config` does not install mpv or Tern; `lum mise install` installs ffmpeg, Python 3 and, on Linux, mpv, while on a Mac `lum homebrew install` installs mpv and Tern. To change a configuration or a list, change `config/` in `src/homebrew/`, `src/mise/`, `src/zsh/` or the app's folder in `src/dotfiles/`, and install lum again; `lum homebrew install`, `lum mise install` and `lum config install` put their files in place. Each of these folders has a README.
+`lum configuration` does not install mpv or Tern; `lum mise install` installs ffmpeg, Python 3 and, on Linux, mpv, while on a Mac `lum homebrew install` installs mpv and Tern. To change a configuration or a list, change `config/` in `src/homebrew/`, `src/mise/`, `src/zsh/` or the app's folder in `src/dotfiles/`, and install lum again; `lum homebrew install`, `lum mise install` and `lum configuration install` put their files in place. Each of these folders has a README.
 
 ## Setup
 
@@ -306,7 +306,7 @@ Then open a new terminal window for the rest. lum is in `~/.local/bin` by now, s
 
 ```sh
 lum setup install keyboard mouse rosetta
-lum config install mpv tern
+lum configuration install mpv tern
 ```
 
 Log out and back in for the keyboard and the mouse.

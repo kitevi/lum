@@ -67,9 +67,9 @@ pub enum Commands {
         command: VscodeCommand,
     },
     /// Keep mpv and Tern configuration exactly as lum has it.
-    Config {
+    Configuration {
         #[usage(subcommand)]
-        command: ConfigCommand,
+        command: ConfigurationCommand,
     },
     /// Manage mise and what lum puts in its global config.
     Mise {
@@ -279,22 +279,22 @@ pub enum VscodeCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum ConfigCommand {
+pub enum ConfigurationCommand {
     /// List lum's app configurations, and how they stand.
     #[usage(effect = "read")]
     List,
     /// Show app configurations in detail, with what an install would change.
     #[usage(effect = "read")]
     Status {
-        /// Names, as `lum config list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::config)]
+        /// Names, as `lum configuration list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::configuration)]
         names: Vec<String>,
     },
     /// Put lum's app configurations in place. Without names, all of them.
     #[usage(effect = "destructive")]
     Install {
-        /// Names, as `lum config list` shows them. None installs all of them.
-        #[usage(value_name = "NAME", complete = complete::config)]
+        /// Names, as `lum configuration list` shows them. None installs all of them.
+        #[usage(value_name = "NAME", complete = complete::configuration)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
@@ -303,8 +303,8 @@ pub enum ConfigCommand {
     /// Update lum's app configurations, or only what is named.
     #[usage(effect = "destructive")]
     Update {
-        /// Names, as `lum config list` shows them.
-        #[usage(value_name = "NAME", complete = complete::config)]
+        /// Names, as `lum configuration list` shows them.
+        #[usage(value_name = "NAME", complete = complete::configuration)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
@@ -313,8 +313,8 @@ pub enum ConfigCommand {
     /// Remove lum's app configurations.
     #[usage(effect = "destructive")]
     Uninstall {
-        /// Names, as `lum config list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::config)]
+        /// Names, as `lum configuration list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::configuration)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]

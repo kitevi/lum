@@ -411,7 +411,7 @@ fn assert_elsewhere_is_untouched(home: &TempDir) {
 fn an_install_ends_the_same_whatever_was_there() {
     for &app in APPS {
         let home = home();
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         let mut expected = installed(app);
         assert_eq!(tree(app_folder(&home, app)), expected);
 
@@ -420,11 +420,11 @@ fn an_install_ends_the_same_whatever_was_there() {
         let (file, moved) = (app_folder(&home, app).join(name), home.path().join(name));
         fs::rename(&file, &moved).unwrap();
         symlink(&moved, &file).unwrap();
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         assert_eq!(tree(app_folder(&home, app)), expected);
 
         let home = messy(app);
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         expected.extend(state(app));
         assert_eq!(tree(app_folder(&home, app)), expected);
         assert_elsewhere_is_untouched(&home);
@@ -435,7 +435,7 @@ fn an_install_ends_the_same_whatever_was_there() {
 fn a_second_install_changes_nothing() {
     for &app in APPS {
         let home = home();
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         // The folders' times too, which a file that comes and goes would change.
         let times = || {
             let files = installed(app).into_keys();
@@ -445,17 +445,17 @@ fn a_second_install_changes_nothing() {
                 .collect::<Vec<_>>()
         };
         let before = times();
-        let said = run(&home, &["config", "install", app]);
+        let said = run(&home, &["configuration", "install", app]);
         assert!(!said.contains('✓') && !said.contains("restart"), "{said}");
         assert_eq!(times(), before);
-        assert!(!run(&home, &["config", "status", app]).contains("Run `lum"));
+        assert!(!run(&home, &["configuration", "status", app]).contains("Run `lum"));
     }
 }
 
 #[test]
 fn every_install_brings_the_newest_scripts() {
     let home = home();
-    run(&home, &["config", "install", "mpv"]);
+    run(&home, &["configuration", "install", "mpv"]);
     // One file changes, one goes and one is new.
     let newest = [
         ("src/uosc/main.lua", "-- newer"),
@@ -468,7 +468,7 @@ fn every_install_brings_the_newest_scripts() {
     let (name, files) = REPOSITORIES[1];
     publish(&home, name, NEWER, files);
 
-    let said = run(&home, &["config", "status", "mpv"]);
+    let said = run(&home, &["configuration", "status", "mpv"]);
     assert!(said.starts_with("State:             outdated\n"), "{said}");
     let differs = "settings:          installed\n\
                    uosc:              outdated (newest: 89abcde)\n\
@@ -481,8 +481,8 @@ fn every_install_brings_the_newest_scripts() {
     );
 
     // A list does not ask GitHub, and an update does.
-    assert!(listed(lum(&home), "config", "mpv").starts_with("mpv config installed full "));
-    let said = run(&home, &["config", "update", "mpv"]);
+    assert!(listed(lum(&home), "configuration", "mpv").starts_with("mpv config installed full "));
+    let said = run(&home, &["configuration", "update", "mpv"]);
     assert_eq!(
         did(&said),
         [
@@ -509,9 +509,12 @@ fn a_script_cannot_replace_what_an_app_keeps_for_itself() {
     let (name, files) = REPOSITORIES[4];
     publish(&home, name, NEWER, &[files, &[(id, "theirs")]].concat());
 
-    run(&home, &["config", "install", "mpv"]);
+    run(&home, &["configuration", "install", "mpv"]);
     assert_eq!(tree(home.path().join("mpv")), expected);
-    assert_eq!(did(&run(&home, &["config", "install", "mpv"])), [""; 0]);
+    assert_eq!(
+        did(&run(&home, &["configuration", "install", "mpv"])),
+        [""; 0]
+    );
 }
 
 #[test]
@@ -519,7 +522,7 @@ fn a_dry_run_says_what_an_install_does_and_does_nothing() {
     for &app in APPS {
         let home = messy(app);
         let before = tree(app_folder(&home, app));
-        let said = run(&home, &["config", "install", app, "--dry-run"]);
+        let said = run(&home, &["configuration", "install", app, "--dry-run"]);
         assert_eq!(tree(app_folder(&home, app)), before);
 
         let would = said.lines().filter_map(|line| {
@@ -534,7 +537,7 @@ fn a_dry_run_says_what_an_install_does_and_does_nothing() {
         });
         assert_eq!(
             would.collect::<Vec<_>>(),
-            did(&run(&home, &["config", "install", app]))
+            did(&run(&home, &["configuration", "install", app]))
         );
     }
 }
@@ -565,12 +568,12 @@ fn everything_that_is_deleted_is_named() {
             ],
         };
         let home = messy(app);
-        let status = run(&home, &["config", "status", app]);
+        let status = run(&home, &["configuration", "status", app]);
         let (_, named) = status.split_once("To delete:         ").expect(&status);
         let named = named.lines().next().unwrap().split(", ");
         assert!(named.eq(deleted.iter().copied()), "{status}");
 
-        let said = run(&home, &["config", "install", app]);
+        let said = run(&home, &["configuration", "install", app]);
         let deleted_line = format!("✓ {app}: deleted ");
         let named = said
             .lines()
@@ -585,7 +588,7 @@ fn a_download_that_fails_changes_nothing() {
     let before = tree(home.path().join("mpv"));
     let fails = |error: &str| {
         lum(&home)
-            .args(["config", "install", "mpv"])
+            .args(["configuration", "install", "mpv"])
             .assert()
             .code(1)
             .stdout("")
@@ -608,13 +611,13 @@ fn a_download_that_fails_changes_nothing() {
 #[test]
 fn without_the_network_status_says_what_it_can() {
     let home = home();
-    run(&home, &["config", "install", "mpv"]);
+    run(&home, &["configuration", "install", "mpv"]);
     for (name, _) in REPOSITORIES {
         fs::remove_file(archive(&home, name)).unwrap();
     }
     // It may belong to uosc.
     put(home.path().join("mpv/scripts/uosc/mine.lua"), "-- mine");
-    let said = run(&home, &["config", "status", "mpv"]);
+    let said = run(&home, &["configuration", "status", "mpv"]);
     assert!(said.starts_with("State:             installed\n"), "{said}");
     let differs = "settings:          installed\n\
                    uosc:              unknown (failed to download ";
@@ -626,15 +629,15 @@ fn without_the_network_status_says_what_it_can() {
 
     // What is not there, and what belongs to nothing, is known all the same.
     fs::remove_file(home.path().join("mpv/scripts/thumbfast.lua")).unwrap();
-    assert!(listed(lum(&home), "config", "mpv").starts_with("mpv config outdated full "));
+    assert!(listed(lum(&home), "configuration", "mpv").starts_with("mpv config outdated full "));
     put(home.path().join("mpv/scripts/mine.lua"), "-- mine");
-    let said = run(&home, &["config", "status", "mpv"]);
+    let said = run(&home, &["configuration", "status", "mpv"]);
     assert!(
         said.contains("thumbfast:         not installed\n"),
         "{said}"
     );
     let hint = "To delete:         scripts/mine.lua\n\
-                Run `lum config install mpv` to put lum's configuration in place.\n";
+                Run `lum configuration install mpv` to put lum's configuration in place.\n";
     assert!(said.ends_with(hint), "{said}");
 }
 
@@ -643,7 +646,7 @@ fn status_tells_what_an_install_would_change() {
     let home = home();
     let all_are = |state: &str| {
         for app in APPS {
-            let line = listed(lum(&home), "config", app);
+            let line = listed(lum(&home), "configuration", app);
             assert!(
                 line.starts_with(&format!("{app} config {state} full ")),
                 "{line}"
@@ -652,7 +655,7 @@ fn status_tells_what_an_install_would_change() {
     };
     all_are("not installed");
     for &app in APPS {
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
     }
     all_are("installed");
 
@@ -662,14 +665,14 @@ fn status_tells_what_an_install_would_change() {
     fs::remove_file(home.path().join("mpv/scripts/thumbfast.lua")).unwrap();
     put(home.path().join("tern/syntaxes/mine.json"), "{}");
     all_are("outdated");
-    let said = run(&home, &["config", "status", "mpv"]);
+    let said = run(&home, &["configuration", "status", "mpv"]);
     let differs = "settings:          outdated (input.conf)\n\
                    uosc:              installed (0123456)\n\
                    thumbfast:         not installed\n\
                    gallery-view:      installed (0123456)\n";
     assert!(said.contains(differs), "{said}");
     let hint = "To delete:         scripts/mine.lua, scripts/uosc/mine.lua\n\
-                Run `lum config install mpv` to put lum's configuration in place.\n";
+                Run `lum configuration install mpv` to put lum's configuration in place.\n";
     assert!(said.ends_with(hint), "{said}");
 }
 
@@ -682,8 +685,8 @@ fn a_setting_lum_does_not_have_is_named_and_never_shown() {
     put(settings.clone(), text);
 
     for args in [
-        &["config", "status", "tern"][..],
-        &["config", "install", "tern", "--dry-run"],
+        &["configuration", "status", "tern"][..],
+        &["configuration", "install", "tern", "--dry-run"],
     ] {
         let said = run(&home, args);
         for change in [
@@ -695,7 +698,7 @@ fn a_setting_lum_does_not_have_is_named_and_never_shown() {
         }
         assert!(!said.contains("secret"), "{said}");
     }
-    assert!(!run(&home, &["config", "install", "tern"]).contains("secret"));
+    assert!(!run(&home, &["configuration", "install", "tern"]).contains("secret"));
     assert_eq!(tree(home.path().join("tern")), installed("tern"));
 }
 
@@ -703,17 +706,17 @@ fn a_setting_lum_does_not_have_is_named_and_never_shown() {
 fn settings_count_by_what_they_say_and_not_by_how() {
     let home = home();
     let settings = home.path().join("tern/settings.json");
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     // Tern writes the file its own way.
     let lums: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
     put(settings.clone(), &lums.to_string());
-    let said = run(&home, &["config", "install", "tern"]);
+    let said = run(&home, &["configuration", "install", "tern"]);
     assert!(said.contains("• tern: up to date"), "{said}");
     assert_eq!(fs::read_to_string(&settings).unwrap(), lums.to_string());
 
     for damaged in ["{\"theme\":", "[]", ""] {
         put(settings.clone(), damaged);
-        let said = run(&home, &["config", "install", "tern"]);
+        let said = run(&home, &["configuration", "install", "tern"]);
         assert!(said.contains("✓ tern: updated settings"), "{said}");
         assert_eq!(tree(home.path().join("tern")), installed("tern"));
     }
@@ -723,17 +726,17 @@ fn settings_count_by_what_they_say_and_not_by_how() {
 fn an_uninstall_deletes_the_configuration_whoever_wrote_it() {
     for &app in APPS {
         let home = messy(app);
-        run(&home, &["config", "uninstall", app]);
+        run(&home, &["configuration", "uninstall", app]);
         assert_eq!(tree(app_folder(&home, app)), state(app));
         assert_elsewhere_is_untouched(&home);
 
         let home = self::home();
-        run(&home, &["config", "install", app]);
-        run(&home, &["config", "uninstall", app]);
+        run(&home, &["configuration", "install", app]);
+        run(&home, &["configuration", "uninstall", app]);
         assert!(!app_folder(&home, app).exists(), "an empty folder goes too");
         assert!(home.path().join("font-installed").exists());
         lum(&home)
-            .args(["config", "uninstall", app])
+            .args(["configuration", "uninstall", app])
             .assert()
             .code(1)
             .stderr(contains(format!("{app}: lum has not installed it")));
@@ -745,22 +748,22 @@ fn an_update_is_for_a_configuration_that_is_lums() {
     for &app in APPS {
         let home = messy(app);
         let before = tree(app_folder(&home, app));
-        let line = listed(lum(&home), "config", app);
+        let line = listed(lum(&home), "configuration", app);
         assert!(
             line.starts_with(&format!("{app} config unmanaged ")),
             "{line}"
         );
         lum(&home)
-            .args(["config", "update", app])
+            .args(["configuration", "update", app])
             .assert()
             .code(1)
             .stderr(contains(format!("{app}: lum has not installed it")));
         assert_eq!(tree(app_folder(&home, app)), before);
 
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         let lums = tree(app_folder(&home, app));
         put(app_folder(&home, app).join(a_file(app)), "mine");
-        run(&home, &["config", "update", app]);
+        run(&home, &["configuration", "update", app]);
         assert_eq!(tree(app_folder(&home, app)), lums);
     }
 }
@@ -778,9 +781,9 @@ fn a_config_folder_that_is_a_link_stays_one() {
         fs::create_dir_all(folder.parent().unwrap()).unwrap();
         symlink(&elsewhere, &folder).unwrap();
 
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         assert_eq!(tree(&elsewhere), installed(app));
-        run(&home, &["config", "uninstall", app]);
+        run(&home, &["configuration", "uninstall", app]);
         assert_eq!(tree(&elsewhere), Tree::new());
         assert!(folder.is_symlink());
     }
@@ -795,7 +798,7 @@ fn a_folder_with_more_than_the_app_in_it_is_refused() {
         for command in ["install", "status", "uninstall"] {
             lum(&home)
                 .env("MPV_HOME", home.path().join(folder))
-                .args(["config", command, "mpv"])
+                .args(["configuration", command, "mpv"])
                 .assert()
                 .code(1)
                 .stderr(contains("cannot be the config folder of mpv"));
@@ -812,11 +815,11 @@ fn a_program_that_is_missing_is_named() {
     let home = home();
     for (args, says) in [
         (
-            ["config", "install", "mpv"],
+            ["configuration", "install", "mpv"],
             "  ffmpeg is not on PATH; the gallery needs it to make thumbnails; `lum mise install` installs it.\n",
         ),
         (
-            ["config", "status", "mpv"],
+            ["configuration", "status", "mpv"],
             "ffmpeg:            not found\n",
         ),
     ] {
@@ -837,25 +840,25 @@ fn an_app_that_is_not_on_path_is_not_configured() {
             expected.push_str(" `lum mise install` installs it.");
         }
         lum(&home)
-            .args(["config", "install", app])
+            .args(["configuration", "install", app])
             .assert()
             .code(1)
             .stderr(contains(expected));
         assert!(!home.path().join(app).exists());
-        let line = listed(lum(&home), "config", app);
+        let line = listed(lum(&home), "configuration", app);
         assert!(
             line.starts_with(&format!("{app} config unavailable full ")),
             "{line}"
         );
         lum(&home)
-            .args(["config", "status", app])
+            .args(["configuration", "status", app])
             .assert()
             .success()
             .stdout(contains(format!(
                 "State:             unavailable ({app} is not on PATH;"
             )));
         lum(&home)
-            .args(["config", "update", app])
+            .args(["configuration", "update", app])
             .assert()
             .code(1)
             .stderr(contains(format!(
@@ -868,10 +871,10 @@ fn an_app_that_is_not_on_path_is_not_configured() {
 fn a_configuration_can_be_removed_without_its_app() {
     for app in APPS {
         let home = home();
-        run(&home, &["config", "install", app]);
+        run(&home, &["configuration", "install", app]);
         fs::remove_file(home.path().join("bin").join(app)).unwrap();
         lum(&home)
-            .args(["config", "uninstall", app])
+            .args(["configuration", "uninstall", app])
             .assert()
             .success();
     }
@@ -882,12 +885,12 @@ fn a_font_that_does_not_install_stops_nothing() {
     let home = TempDir::new().unwrap();
     targets(&home);
     fs::write(home.path().join("font-fails"), "").unwrap();
-    let said = run(&home, &["config", "install", "tern", "--dry-run"]);
+    let said = run(&home, &["configuration", "install", "tern", "--dry-run"]);
     let font = "• tern: would install dmca-sans-serif\n";
     assert!(said.contains(font), "{said}");
     assert!(!home.path().join("tern").exists() && !home.path().join("font-installed").exists());
 
-    let said = run(&home, &["config", "install", "tern"]);
+    let said = run(&home, &["configuration", "install", "tern"]);
     let note = "  dmca-sans-serif did not install, so another font takes its place: ";
     // It comes last: Tern may save a setting while the font downloads.
     let (_, after) = said
@@ -902,12 +905,15 @@ fn a_font_that_does_not_install_stops_nothing() {
         ),
         "{calls}"
     );
-    let said = run(&home, &["config", "status", "tern"]);
+    let said = run(&home, &["configuration", "status", "tern"]);
     assert!(said.contains("dmca-sans-serif:   not installed"), "{said}");
-    assert!(said.contains("Run `lum config install tern`"), "{said}");
+    assert!(
+        said.contains("Run `lum configuration install tern`"),
+        "{said}"
+    );
 
     // The configuration is current, so only the font fails. That is not "up to date".
-    let said = run(&home, &["config", "install", "tern"]);
+    let said = run(&home, &["configuration", "install", "tern"]);
     assert!(!said.contains("up to date"), "{said}");
     assert!(said.contains(note), "{said}");
 }
@@ -917,11 +923,11 @@ fn a_write_keeps_the_permissions_of_an_existing_file() {
     use std::os::unix::fs::PermissionsExt;
 
     let home = home();
-    run(&home, &["config", "install", "mpv"]);
+    run(&home, &["configuration", "install", "mpv"]);
     let file = home.path().join("mpv/input.conf");
     fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
     fs::write(&file, "mine").unwrap();
-    run(&home, &["config", "install", "mpv"]);
+    run(&home, &["configuration", "install", "mpv"]);
     assert_eq!(
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,
         0o640
@@ -934,7 +940,7 @@ fn a_new_font_needs_a_restart_of_tern() {
     targets(&home);
 
     lum_in_window(&home, "exit 0")
-        .args(["config", "install", "tern"])
+        .args(["configuration", "install", "tern"])
         .assert()
         .success()
         .stdout(is_match("(?s): installed dmca-sans-serif\n.*run `tern restart`").unwrap());
@@ -976,7 +982,7 @@ fn open_tern_windows_take_the_settings_over() {
         ("uninstall", "✓ tern: deleted settings.json", "clear"),
     ] {
         lum_in_window(&home, steps)
-            .args(["config", command, "tern"])
+            .args(["configuration", command, "tern"])
             .assert()
             .success()
             .stdout(contains(says))
@@ -992,15 +998,15 @@ fn open_tern_windows_take_the_settings_over() {
 
     // Neither a dry run nor another app is any of Tern's business.
     for args in [
-        &["config", "install", "tern", "--dry-run"][..],
-        &["config", "install", "mpv"],
+        &["configuration", "install", "tern", "--dry-run"][..],
+        &["configuration", "install", "mpv"],
     ] {
         lum_in_window(&home, steps).args(args).assert().success();
         assert!(!home.path().join("steps").exists());
     }
 
     lum_in_window(&home, "exit 1")
-        .args(["config", "install", "tern"])
+        .args(["configuration", "install", "tern"])
         .assert()
         .success()
         .stdout(contains(RELOADED).not())
@@ -1011,7 +1017,7 @@ fn open_tern_windows_take_the_settings_over() {
 fn a_tern_window_out_of_sight_does_not_hold_lum_up() {
     let home = home();
     lum_in_window(&home, "exec sleep 60")
-        .args(["config", "install", "tern"])
+        .args(["configuration", "install", "tern"])
         .timeout(Duration::from_secs(30))
         .assert()
         .success()
@@ -1030,7 +1036,7 @@ fn the_config_folder_is_where_the_app_looks() {
             _ => ("TERN_CONFIG_DIR", "config/tern"),
         };
         let folder = |path: PathBuf| contains(format!("Config folder:     {}\n", path.display()));
-        let status = ["config", "status", app];
+        let status = ["configuration", "status", app];
         lum(&home)
             .args(status)
             .assert()
@@ -1048,12 +1054,13 @@ fn the_config_folder_is_where_the_app_looks() {
 #[test]
 fn a_install_without_names_installs_every_config() {
     let home = home();
-    let said = run(&home, &["config", "install"]);
+    let said = run(&home, &["configuration", "install"]);
     assert!(said.contains("✓ mpv: installed settings"), "{said}");
     assert!(said.contains("✓ tern: installed settings"), "{said}");
     for app in APPS {
         assert!(
-            listed(lum(&home), "config", app).starts_with(&format!("{app} config installed full ")),
+            listed(lum(&home), "configuration", app)
+                .starts_with(&format!("{app} config installed full ")),
             "{app}"
         );
     }
@@ -1062,7 +1069,7 @@ fn a_install_without_names_installs_every_config() {
 #[test]
 fn tern_plugins_are_installed_and_removed_through_tern() {
     let home = home();
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     let calls = fs::read_to_string(home.path().join("tern-calls")).unwrap();
     assert!(calls.contains("plugin list --json"), "{calls}");
     assert_eq!(calls.matches("plugin install ").count(), 4, "{calls}");
@@ -1079,12 +1086,12 @@ fn tern_plugins_are_installed_and_removed_through_tern() {
         "schema = 1\nid = \"mine\"\nname = \"Mine\"\nversion = \"1\"\nhost = \"host.luau\"\n",
     );
     put(home.path().join("tern/plugins/mine/host.luau"), "");
-    let said = run(&home, &["config", "status", "tern"]);
+    let said = run(&home, &["configuration", "status", "tern"]);
     assert!(said.contains("To delete:         plugins/mine\n"), "{said}");
-    assert!(listed(lum(&home), "config", "tern").starts_with("tern config outdated full "));
+    assert!(listed(lum(&home), "configuration", "tern").starts_with("tern config outdated full "));
 
     fs::write(home.path().join("tern-calls"), "").unwrap();
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     let calls = fs::read_to_string(home.path().join("tern-calls")).unwrap();
     assert!(calls.contains("plugin remove mine"), "{calls}");
     assert!(!home.path().join("tern/plugins/mine").exists());
@@ -1094,7 +1101,7 @@ fn tern_plugins_are_installed_and_removed_through_tern() {
 #[test]
 fn a_drifted_or_missing_tern_plugin_is_reinstalled_through_tern() {
     let home = home();
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     put(
         home.path().join("tern/plugins/ssh-colors/window.luau"),
         "mine",
@@ -1103,7 +1110,7 @@ fn a_drifted_or_missing_tern_plugin_is_reinstalled_through_tern() {
         home.path().join("tern/plugins/ssh-colors/extra.txt"),
         "mine",
     );
-    let said = run(&home, &["config", "status", "tern"]);
+    let said = run(&home, &["configuration", "status", "tern"]);
     assert!(
         said.contains("ssh-colors:")
             && said.contains(
@@ -1111,13 +1118,13 @@ fn a_drifted_or_missing_tern_plugin_is_reinstalled_through_tern() {
             ),
         "{said}"
     );
-    assert!(listed(lum(&home), "config", "tern").starts_with("tern config outdated full "));
+    assert!(listed(lum(&home), "configuration", "tern").starts_with("tern config outdated full "));
 
     fs::remove_dir_all(home.path().join("tern/plugins/open-in-vscode")).unwrap();
-    assert!(listed(lum(&home), "config", "tern").starts_with("tern config outdated full "));
+    assert!(listed(lum(&home), "configuration", "tern").starts_with("tern config outdated full "));
 
     fs::write(home.path().join("tern-calls"), "").unwrap();
-    run(&home, &["config", "update", "tern"]);
+    run(&home, &["configuration", "update", "tern"]);
     let calls = fs::read_to_string(home.path().join("tern-calls")).unwrap();
     assert_eq!(calls.matches("plugin install ").count(), 2, "{calls}");
     assert_eq!(tree(home.path().join("tern")), installed("tern"));
@@ -1126,12 +1133,12 @@ fn a_drifted_or_missing_tern_plugin_is_reinstalled_through_tern() {
 #[test]
 fn an_old_tern_mark_still_counts_as_lums() {
     let home = home();
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     let theme = home.path().join("tern/themes/github-light-colorblind.css");
     let text = fs::read_to_string(&theme).unwrap();
     let old = text.lines().skip(1).collect::<Vec<_>>().join("\n") + "\n";
     fs::write(&theme, old).unwrap();
-    let line = listed(lum(&home), "config", "tern");
+    let line = listed(lum(&home), "configuration", "tern");
     assert!(line.starts_with("tern config outdated full "), "{line}");
 }
 
@@ -1143,7 +1150,7 @@ fn a_plugins_folder_that_is_a_link_is_replaced_without_touching_its_target() {
     fs::create_dir_all(home.path().join("tern")).unwrap();
     symlink(&elsewhere, home.path().join("tern/plugins")).unwrap();
 
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     assert_eq!(
         tree(&elsewhere),
         folder_of([("mine/plugin.toml".into(), "mine".into())])
@@ -1155,9 +1162,9 @@ fn a_plugins_folder_that_is_a_link_is_replaced_without_touching_its_target() {
 #[test]
 fn uninstalling_tern_removes_its_plugins_through_tern() {
     let home = home();
-    run(&home, &["config", "install", "tern"]);
+    run(&home, &["configuration", "install", "tern"]);
     fs::write(home.path().join("tern-calls"), "").unwrap();
-    run(&home, &["config", "uninstall", "tern"]);
+    run(&home, &["configuration", "uninstall", "tern"]);
     let calls = fs::read_to_string(home.path().join("tern-calls")).unwrap();
     for plugin in [
         "always-a-tab",

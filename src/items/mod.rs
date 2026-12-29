@@ -1,5 +1,5 @@
 //! What lum gives VS Code, configures and sets up, each thing by its name, and the commands for
-//! all of it: `lum vscode`, `lum config` and `lum setup`. See `README.md`.
+//! all of it: `lum vscode`, `lum configuration` and `lum setup`. See `README.md`.
 
 use std::{
     fmt::{self, Display},
@@ -11,7 +11,7 @@ use inquire::{Confirm, InquireError};
 use rayon::prelude::*;
 
 use crate::{
-    cli::{self, ConfigCommand, HomebrewCommand, MiseCommand, SetupCommand, VscodeCommand},
+    cli::{self, ConfigurationCommand, HomebrewCommand, MiseCommand, SetupCommand, VscodeCommand},
     dotfiles, homebrew, k1, macos, mise, vscode, zsh,
 };
 
@@ -466,7 +466,7 @@ pub(crate) enum Group {
     /// lum's own VS Code extensions.
     Vscode,
     /// lum's app configurations, all of which are lum's.
-    Config,
+    Configuration,
     /// lum's setup for what comes from elsewhere.
     Setup,
 }
@@ -475,7 +475,7 @@ impl Group {
     fn word(self) -> &'static str {
         match self {
             Self::Vscode => "vscode",
-            Self::Config => "config",
+            Self::Configuration => "configuration",
             Self::Setup => "setup",
         }
     }
@@ -488,7 +488,7 @@ impl Group {
                 items.push(&vscode::CTAGAPULT);
                 items.push(&vscode::BLOOD);
             }
-            Self::Config => {
+            Self::Configuration => {
                 items.extend(dotfiles::catalog::apps().map(|app| app as &dyn Item));
             }
             Self::Setup => {
@@ -519,7 +519,7 @@ impl Group {
                 if name == "homebrew" {
                     bail!("homebrew has its own command; use `lum homebrew {command}`");
                 }
-                for other in [Group::Config, Group::Vscode, Group::Setup] {
+                for other in [Group::Configuration, Group::Vscode, Group::Setup] {
                     if other != self && other.items().iter().any(|item| item.name() == name) {
                         let group = other.word();
                         bail!("{name} is a {group} item; use `lum {group} {command} {name}`");
@@ -550,14 +550,18 @@ pub fn run_vscode(command: VscodeCommand) -> Result<()> {
     }
 }
 
-pub fn run_config(command: ConfigCommand) -> Result<()> {
-    let group = Group::Config;
+pub fn run_configuration(command: ConfigurationCommand) -> Result<()> {
+    let group = Group::Configuration;
     match command {
-        ConfigCommand::List => list(group),
-        ConfigCommand::Status { names } => status(group, &names),
-        ConfigCommand::Install { names, dry_run } => install(group, &names, false, dry_run, false),
-        ConfigCommand::Update { names, dry_run } => update(group, &names, dry_run, false),
-        ConfigCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run, false),
+        ConfigurationCommand::List => list(group),
+        ConfigurationCommand::Status { names } => status(group, &names),
+        ConfigurationCommand::Install { names, dry_run } => {
+            install(group, &names, false, dry_run, false)
+        }
+        ConfigurationCommand::Update { names, dry_run } => update(group, &names, dry_run, false),
+        ConfigurationCommand::Uninstall { names, dry_run } => {
+            uninstall(group, &names, dry_run, false)
+        }
     }
 }
 
@@ -668,7 +672,7 @@ fn each(
 fn list(group: Group) -> Result<()> {
     let column = match group {
         Group::Vscode => "VERSION",
-        Group::Config | Group::Setup => "OWNERSHIP",
+        Group::Configuration | Group::Setup => "OWNERSHIP",
     };
     println!(
         "{:<16} {:<10} {:<14} {column:<10} DESCRIPTION",
@@ -690,7 +694,7 @@ fn list(group: Group) -> Result<()> {
         let version = version.ok().flatten();
         let column = match group {
             Group::Vscode => version.as_deref().unwrap_or("-"),
-            Group::Config | Group::Setup => item.ownership().word(),
+            Group::Configuration | Group::Setup => item.ownership().word(),
         };
         println!(
             "{:<16} {:<10} {state:<14} {column:<10} {}",
@@ -716,7 +720,7 @@ fn install(
     let everything = names.is_empty();
     if everything {
         ensure!(
-            matches!(group, Group::Vscode | Group::Config),
+            matches!(group, Group::Vscode | Group::Configuration),
             "name at least one thing"
         );
     }

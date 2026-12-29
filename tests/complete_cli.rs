@@ -30,7 +30,7 @@ fn catalog_names_complete_with_their_descriptions() {
             "blood\tVS Code extension: Blood syntax highlighting",
         ),
         ("lum vscode uninstall blood ", "ctagapult\t"),
-        ("lum config install ", "tern\tTern, a terminal"),
+        ("lum configuration install ", "tern\tTern, a terminal"),
         ("lum setup install ", "zsh\t"),
         ("lum env unset ", "baro\tBARO_DB_URL"),
     ] {

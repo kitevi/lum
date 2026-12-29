@@ -1,6 +1,6 @@
-# VS Code, Config and Setup Subcommands
+# VS Code, Configuration and Setup Subcommands
 
-`lum vscode` gives VS Code the extensions lum bundles. `lum config` keeps the configuration of mpv and Tern exactly as lum has it; both are all lum's. `lum setup` is what lum only partly owns: zsh, K1 and macOS settings. All three have the same commands, over one catalog with one state and plan for every item. `lum mise` and `lum homebrew` own their package managers and lists themselves. `lum packages` and the desktop app catalog are gone; on macOS mGBA and Snes9x are Homebrew casks. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
+`lum vscode` gives VS Code the extensions lum bundles. `lum configuration` keeps the configuration of mpv and Tern exactly as lum has it; both are all lum's. `lum setup` is what lum only partly owns: zsh, K1 and macOS settings. All three have the same commands, over one catalog with one state and plan for every item. `lum mise` and `lum homebrew` own their package managers and lists themselves. `lum packages` and the desktop app catalog are gone; on macOS mGBA and Snes9x are Homebrew casks. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
 
 ## CLI Shape
 
@@ -11,11 +11,11 @@ lum vscode install [<name>...] [--force] [--dry-run]
 lum vscode update [<name>...] [--dry-run]
 lum vscode uninstall <name>... [--dry-run]
 
-lum config list
-lum config status <name>...
-lum config install [<name>...] [--dry-run]
-lum config update [<name>...] [--dry-run]
-lum config uninstall <name>... [--dry-run]
+lum configuration list
+lum configuration status <name>...
+lum configuration install [<name>...] [--dry-run]
+lum configuration update [<name>...] [--dry-run]
+lum configuration uninstall <name>... [--dry-run]
 
 lum setup list
 lum setup status <name>...
@@ -42,13 +42,13 @@ lum font
 
 - `list` goes by the machine alone, without the network, so it does not know of a newer release.
 - `status` shows one or more in detail: the latest release, or what an install would change.
-- `install` installs what is missing and brings the rest up to date, so a second run changes nothing. For `vscode` and `config`, no name installs every item; `setup` always names what it may delete.
+- `install` installs what is missing and brings the rest up to date, so a second run changes nothing. For `vscode` and `configuration`, no name installs every item; `setup` always names what it may delete.
 - `update` brings what lum has installed or set up up to date, and skips what is not lum's or is unavailable. Without a name it goes through every item in the group. `lum mise update` and `lum homebrew update` upgrade their list items only when something is outdated.
 - `uninstall` removes what `install` put there. `rosetta` refuses.
 - `--force` installs a VS Code extension again that is up to date.
 - `setup` shows each item's plan and asks `Apply <name>? [y/N]` before changing it, or `Uninstall <name>? [y/N]` before removing it. No is the default; `--yes` skips the questions. Without a terminal it fails before changing anything unless `--yes` is passed; `--dry-run` never asks.
 
-A name from another group says which command to use, for example ``ctagapult is a vscode item; use `lum vscode install ctagapult``` or ``mpv is a config item; use `lum config install mpv```. `mise` and `homebrew` have their own commands, so `lum setup install mise` says to use `lum mise install`, and `lum setup install homebrew` says to use `lum homebrew install`. One that lum does not know at all stops the command before anything changes.
+A name from another group says which command to use, for example ``ctagapult is a vscode item; use `lum vscode install ctagapult``` or ``mpv is a configuration item; use `lum configuration install mpv```. `mise` and `homebrew` have their own commands, so `lum setup install mise` says to use `lum mise install`, and `lum setup install homebrew` says to use `lum homebrew install`. One that lum does not know at all stops the command before anything changes.
 
 One that fails does not stop the others: its error goes to stderr at once, the last line names all that failed, and lum exits 1. Ctrl-C at a setup question, or a missing terminal when one is needed, stops the whole command.
 
@@ -68,7 +68,7 @@ An item also says whether lum owns all of it (`full`) or only a marked part (`pa
 | Category | Names | Group | README |
 | --- | --- | --- | --- |
 | `extension` | `blood`, `ctagapult` | vscode | [`src/vscode`](../vscode/README.md) |
-| `config` | `mpv`, `tern` | config | [`src/dotfiles`](../dotfiles/README.md) |
+| `config` | `mpv`, `tern` | configuration | [`src/dotfiles`](../dotfiles/README.md) |
 | `config` | `zsh` | setup | [`src/zsh`](../zsh/README.md) |
 | `linux` | `k1` | setup | [`src/k1`](../k1/README.md) |
 | `macos` | `keyboard`, `mouse`, `rosetta` | setup | [`src/macos`](../macos/README.md) |
@@ -81,7 +81,7 @@ Platform support is checked when something runs, not when it is listed: every it
 
 ## Adding One
 
-Another configuration or setup item is an entry in its catalog. A bundled VS Code extension is another `Extension` in `src/vscode/mod.rs`. Something of a new kind implements `Item` and goes into `Group::items` in `mod.rs`. An app configuration belongs to `Group::Config` in `src/dotfiles/catalog.rs`.
+Another configuration or setup item is an entry in its catalog. A bundled VS Code extension is another `Extension` in `src/vscode/mod.rs`. Something of a new kind implements `Item` and goes into `Group::items` in `mod.rs`. An app configuration belongs to `Group::Configuration` in `src/dotfiles/catalog.rs`.
 
 - `state` does without the network, and never fails because something is not installed.
 - `plan` returns the changes an install or update would make. Each step goes through `Plan`, which prints it and leaves it at that in a dry run.
@@ -90,6 +90,6 @@ Another configuration or setup item is an entry in its catalog. A bundled VS Cod
 
 ## Tests
 
-`tests/items_cli.rs` covers what the commands do with anything. Each category has a file of its own beside it; `tests/vscode_cli.rs` covers the bundled extensions, `tests/config_cli.rs` covers mpv, Tern, Tern's plugins and the Fontist font, `tests/zsh_cli.rs` covers zsh, `tests/k1_cli.rs` covers K1 and `tests/macos_cli.rs` covers macOS settings.
+`tests/items_cli.rs` covers what the commands do with anything. Each category has a file of its own beside it; `tests/vscode_cli.rs` covers the bundled extensions, `tests/configuration_cli.rs` covers mpv, Tern, Tern's plugins and the Fontist font, `tests/zsh_cli.rs` covers zsh, `tests/k1_cli.rs` covers K1 and `tests/macos_cli.rs` covers macOS settings.
 
 A test that runs `list` or a bare `update` needs a `PATH` of its own, or lum asks the real `code`, `mise` and `brew`. `Home` in `tests/common/mod.rs` has that, a home folder and no network.

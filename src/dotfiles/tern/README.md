@@ -1,6 +1,6 @@
 # Tern's Configuration
 
-`lum config install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, four plugins and the font. How the command works is in [`../README.md`](../README.md).
+`lum configuration install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, four plugins and the font. How the command works is in [`../README.md`](../README.md).
 
 The configuration is changed in `config/`, not in Tern. Tern itself comes from `lum homebrew install` on a Mac, and from the package manager or its own installer elsewhere. Without `tern` on `PATH`, `install` and `update` fail before changing anything and `list` says `unavailable`.
 
@@ -14,7 +14,7 @@ The configuration is changed in `config/`, not in Tern. Tern itself comes from `
 
 Configuration is what Tern reads there: `settings.json`, `themes/`, `plugins/` and `syntaxes/`. Everything else stays, since on macOS, and with `$TERN_CONFIG_DIR`, Tern keeps its own state in the same folder. lum's mark is a `Written by lum` comment in the theme; an older install's plugin manifest mark still counts.
 
-An install also deletes what Tern saves in `settings.json` beside its options, such as agents you added and their environment, tokens included. `lum config status tern` names it beforehand.
+An install also deletes what Tern saves in `settings.json` beside its options, such as agents you added and their environment, tokens included. `lum configuration status tern` names it beforehand.
 
 ## Files
 
@@ -77,7 +77,7 @@ Shortcuts are Tern's own.
 
 A `settings.json` that is damaged or holds no settings counts as an empty one, as it does for Tern.
 
-To learn what a setting is called, change it in Tern, and `lum config status tern` names it. The next install deletes it unless it is in `config/settings.json` by then.
+To learn what a setting is called, change it in Tern, and `lum configuration status tern` names it. The next install deletes it unless it is in `config/settings.json` by then.
 
 ### Open Windows
 

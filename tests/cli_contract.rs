@@ -104,6 +104,18 @@ fn help_prints_public_commands_and_hides_internal_ones() {
 }
 
 #[test]
+fn config_command_is_gone() {
+    Command::cargo_bin("lum")
+        .unwrap()
+        .args(["config", "list"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains(
+            "unrecognized subcommand 'config'",
+        ));
+}
+
+#[test]
 fn packages_command_is_gone() {
     Command::cargo_bin("lum")
         .unwrap()
