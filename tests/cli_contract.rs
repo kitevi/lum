@@ -96,10 +96,23 @@ fn help_prints_public_commands_and_hides_internal_ones() {
         .success()
         .stdout(predicates::str::contains("radio"))
         .stdout(predicates::str::contains("git-id"))
+        .stdout(predicates::str::contains("repos").not())
         .stdout(predicates::str::contains("__completions").not())
         .stdout(predicates::str::contains("__radio_direct_runner").not())
         .stdout(predicates::str::contains("__git_credential").not())
         .stdout(predicates::str::contains("__status_tray").not());
+}
+
+#[test]
+fn packages_command_is_gone() {
+    Command::cargo_bin("lum")
+        .unwrap()
+        .args(["packages", "list"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains(
+            "unrecognized subcommand 'packages'",
+        ));
 }
 
 #[test]
@@ -186,19 +199,33 @@ fn invalid_flag_exits_2_with_stderr_diagnostic() {
 fn a_mistyped_flag_is_an_error_rather_than_a_value() {
     Command::cargo_bin("lum")
         .unwrap()
-        .args(["repos", "scan", "--hiden"])
+        .args(["radio", "play", "--hiden"])
         .assert()
         .failure()
         .code(2)
         .stderr(predicates::str::contains("unexpected argument '--hiden'"));
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
-fn mirror_watch_hides_cycles_flag_from_help() {
+fn status_tray_reports_platform_support() {
     Command::cargo_bin("lum")
         .unwrap()
-        .args(["repos", "mirror", "watch", "--help"])
+        .args(["__status_tray"])
         .assert()
-        .success()
-        .stdout(predicates::str::contains("--cycles").not());
+        .failure()
+        .code(1)
+        .stderr(predicates::str::contains(
+            "the status tray is only supported on macOS",
+        ));
+}
+
+#[test]
+fn repos_command_is_gone() {
+    Command::cargo_bin("lum")
+        .unwrap()
+        .args(["repos", "scan"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("unrecognized subcommand 'repos'"));
 }

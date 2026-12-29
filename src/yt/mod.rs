@@ -9,7 +9,7 @@ use crate::cli::YtCommand;
 
 pub fn run(command: YtCommand) -> Result<()> {
     // lum never downloads yt-dlp or ffmpeg: a missing one stops the command
-    // before it does anything (ADR-0036).
+    // before it does anything.
     let yt_dlp =
         which::which("yt-dlp").context("yt-dlp not found on PATH; install it to use lum yt")?;
 

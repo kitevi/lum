@@ -157,7 +157,7 @@ fn sync() -> Result<()> {
     }
 
     write_global_git_config(&synced)?;
-    // Older versions wrote a Host block here; see ADR 0021.
+    // Older versions wrote a Host block here.
     let ssh_config = crate::paths::home_path(".ssh/config")?;
     if let Some(removed) = remove_marked_section(&ssh_config, SECTION_BEGIN, SECTION_END)? {
         println!(

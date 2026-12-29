@@ -1,4 +1,4 @@
-# `lum dotfiles install mise` writes this file anew, and uninstalls all that is not in it. A tool
+# `lum mise install` writes this file anew, and uninstalls all that is not in it. A tool
 # that is to stay goes into src/mise/config/config.toml in lum's repository.
 
 [settings]
@@ -20,11 +20,29 @@ typst = "latest"
 gh = "latest"
 neovim = "latest"
 starship = "latest"
+# Tools lum itself uses. What mise can install goes here, even when another package
+# manager has a newer build.
+"conda:bash" = { version = "latest", os = ["linux", "macos"] }
+# macOS takes mpv from Homebrew: conda-forge's build disables Cocoa.
+"conda:mpv" = { version = "latest", os = ["linux"] }
+# Includes ffplay, which `lum radio` plays through.
+"conda:ffmpeg" = "latest"
+# mpv's SponsorBlock script checks for python3; mise's python provides it.
+python = "latest"
+# `lum yt` uses yt-dlp.
+yt-dlp = "latest"
+# Ctagapult uses Universal Ctags; macOS's own ctags is another program.
+"conda:universal-ctags" = { version = "latest", os = ["linux", "macos"] }
 "conda:htop" = { version = "latest", os = ["linux", "macos"] }
 mole = { version = "latest", os = ["macos"] }
 # Blood compiles with it. A Mac has Clang in the Xcode Command Line Tools.
 clang = { version = "latest", os = ["linux"] }
+# The Blood compiler; its VS Code extension is installed by `lum vscode`.
+blood = "latest"
 # Claude Code. It leaves its updates to mise.
 claude = "latest"
 # pi, the coding agent. lum's .zshrc has `pi update` go through mise.
 "npm:@earendil-works/pi-coding-agent" = "latest"
+# Tern's font. Fontist is a Ruby gem, and `lum font` runs it through mise.
+ruby = "latest"
+"gem:fontist" = "latest"

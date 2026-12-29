@@ -1,7 +1,5 @@
 mod complete;
 
-use crate::repos::scanner::ScanArgs;
-
 /// Full version string including commit hash and build timestamp.
 const LONG_VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION"),
@@ -37,7 +35,6 @@ pub enum Commands {
     #[usage(name = "__radio_direct_runner", hide, effect = "write")]
     RadioDirectRunner { code: String },
     /// Internal status tray, shown while `lum display off` is in force.
-    #[cfg(target_os = "macos")]
     #[usage(name = "__status_tray", hide, effect = "read")]
     StatusTray,
     /// Internal Git credential helper.
@@ -58,26 +55,39 @@ pub enum Commands {
         #[usage(subcommand)]
         command: EnvCommand,
     },
-    /// Scan directory trees for Git repositories, and mirror configured ones.
-    Repos {
-        #[usage(subcommand)]
-        command: ReposCommand,
-    },
     /// Manage folder-based Git identities.
     #[usage(name = "git-id")]
     GitId {
         #[usage(subcommand)]
         command: GitIdCommand,
     },
-    /// Install apps, tools, fonts and extensions.
-    Packages {
+    /// Give VS Code lum's own extensions.
+    Vscode {
         #[usage(subcommand)]
-        command: PackagesCommand,
+        command: VscodeCommand,
     },
-    /// Set up what lum does not install itself: mpv, Tern, zsh, mise, Homebrew and macOS.
-    Dotfiles {
+    /// Keep mpv and Tern configuration exactly as lum has it.
+    Config {
         #[usage(subcommand)]
-        command: DotfilesCommand,
+        command: ConfigCommand,
+    },
+    /// Manage mise and what lum puts in its global config.
+    Mise {
+        #[usage(subcommand)]
+        command: MiseCommand,
+    },
+    /// Manage Homebrew and what is on lum's list. (macOS and Linux)
+    Homebrew {
+        #[usage(subcommand)]
+        command: HomebrewCommand,
+    },
+    /// Install DMCA Sans Serif with Fontist, through mise.
+    #[usage(effect = "write")]
+    Font,
+    /// Set up zsh and macOS settings the way lum has them.
+    Setup {
+        #[usage(subcommand)]
+        command: SetupCommand,
     },
     /// Download audio, video, or albums from YouTube using yt-dlp, and print channel RSS feeds.
     Yt {
@@ -227,45 +237,45 @@ pub enum EnvCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum PackagesCommand {
-    /// List the packages, and what of them is installed.
+pub enum VscodeCommand {
+    /// List lum's VS Code extensions, and which are installed.
     #[usage(effect = "read")]
     List,
-    /// Show one package in detail, with the latest version.
+    /// Show extensions in detail, with what an install would change.
     #[usage(effect = "read")]
     Status {
-        /// Name, as `lum packages list` shows it.
-        #[usage(complete = complete::packages)]
-        name: String,
+        /// Names, as `lum vscode list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::vscode)]
+        names: Vec<String>,
     },
-    /// Install packages, or bring them up to date.
+    /// Install lum's VS Code extensions, or bring them up to date. Without names, all of them.
     #[usage(effect = "write")]
     Install {
-        /// Names, as `lum packages list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::packages)]
+        /// Names, as `lum vscode list` shows them. None installs all of them.
+        #[usage(value_name = "NAME", complete = complete::vscode)]
         names: Vec<String>,
-        /// Replace what lum did not install, and reinstall what is up to date.
+        /// Reinstall even when the installed version is current.
         #[usage(long)]
         force: bool,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
     },
-    /// Update everything lum installed, or only what is named.
+    /// Update lum's VS Code extensions, or only what is named.
     #[usage(effect = "write")]
     Update {
-        /// Names, as `lum packages list` shows them.
-        #[usage(value_name = "NAME", complete = complete::packages)]
+        /// Names, as `lum vscode list` shows them.
+        #[usage(value_name = "NAME", complete = complete::vscode)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
     },
-    /// Uninstall packages.
+    /// Uninstall lum's VS Code extensions.
     #[usage(effect = "destructive")]
     Uninstall {
-        /// Names, as `lum packages list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::packages)]
+        /// Names, as `lum vscode list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::vscode)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
@@ -274,32 +284,144 @@ pub enum PackagesCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum DotfilesCommand {
-    /// List what lum can set up, and whether all of it is lum's or a part.
+pub enum ConfigCommand {
+    /// List lum's app configurations, and how they stand.
     #[usage(effect = "read")]
     List,
-    /// Show one setup in detail, with what an install would change.
+    /// Show app configurations in detail, with what an install would change.
     #[usage(effect = "read")]
     Status {
-        /// Name, as `lum dotfiles list` shows it.
-        #[usage(complete = complete::dotfiles)]
-        name: String,
+        /// Names, as `lum config list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::config)]
+        names: Vec<String>,
     },
-    /// Put lum's setup in place. Where all of it is lum's, whatever else is there goes.
+    /// Put lum's app configurations in place. Without names, all of them.
     #[usage(effect = "destructive")]
     Install {
-        /// Names, as `lum dotfiles list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::dotfiles)]
+        /// Names, as `lum config list` shows them. None installs all of them.
+        #[usage(value_name = "NAME", complete = complete::config)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
     },
-    /// Install again what lum has set up, and upgrade the tools of mise and Homebrew too.
+    /// Update lum's app configurations, or only what is named.
     #[usage(effect = "destructive")]
     Update {
-        /// Names, as `lum dotfiles list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::dotfiles)]
+        /// Names, as `lum config list` shows them.
+        #[usage(value_name = "NAME", complete = complete::config)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Remove lum's app configurations.
+    #[usage(effect = "destructive")]
+    Uninstall {
+        /// Names, as `lum config list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::config)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum MiseCommand {
+    /// List the tools on lum's global mise list.
+    #[usage(effect = "read")]
+    List,
+    /// Print lum's mise config.toml.
+    #[usage(effect = "read")]
+    Config,
+    /// Show how mise stands, with what an install would change.
+    #[usage(effect = "read")]
+    Status,
+    /// Install mise if missing, then make its global config match lum's list.
+    #[usage(effect = "destructive")]
+    Install {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Update what is on lum's global mise list, upgrading outdated tools too.
+    #[usage(effect = "destructive")]
+    Update {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Remove lum's mise config and uninstall what was on its list.
+    #[usage(effect = "destructive")]
+    Uninstall {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum HomebrewCommand {
+    /// List the formulae, casks and taps on lum's Homebrew list.
+    #[usage(effect = "read")]
+    List,
+    /// Print lum's Brewfile.
+    #[usage(effect = "read")]
+    Config,
+    /// Show how Homebrew stands, with what an install would change.
+    #[usage(effect = "read")]
+    Status,
+    /// Install Homebrew if missing, then make it match lum's list.
+    #[usage(effect = "destructive")]
+    Install {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Update what is on lum's Homebrew list, upgrading outdated packages too.
+    #[usage(effect = "destructive")]
+    Update {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Remove lum's Brewfile and uninstall what was on it.
+    #[usage(effect = "destructive")]
+    Uninstall {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum SetupCommand {
+    /// List what lum can set up, and whether all of it is lum's or a part.
+    #[usage(effect = "read")]
+    List,
+    /// Show setups in detail, with what an install would change.
+    #[usage(effect = "read")]
+    Status {
+        /// Names, as `lum setup list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::setup)]
+        names: Vec<String>,
+    },
+    /// Put lum's setup in place. Where all of it is lum's, whatever else is there goes.
+    #[usage(effect = "destructive")]
+    Install {
+        /// Names, as `lum setup list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::setup)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Update what lum has set up, or only what is named.
+    #[usage(effect = "destructive")]
+    Update {
+        /// Names, as `lum setup list` shows them. None updates all that lum has set up.
+        #[usage(value_name = "NAME", complete = complete::setup)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
@@ -308,23 +430,12 @@ pub enum DotfilesCommand {
     /// Remove lum's setup.
     #[usage(effect = "destructive")]
     Uninstall {
-        /// Names, as `lum dotfiles list` shows them.
-        #[usage(required = true, value_name = "NAME", complete = complete::dotfiles)]
+        /// Names, as `lum setup list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::setup)]
         names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum ReposCommand {
-    /// Scan a directory tree for Git repositories, fetch their upstreams, and report branch and sync status.
-    Scan(ScanArgs),
-    /// Clone, update, and inspect configured mirror repositories.
-    Mirror {
-        #[usage(subcommand)]
-        command: MirrorCommand,
     },
 }
 
@@ -361,48 +472,6 @@ pub enum GitIdCommand {
     Files,
 }
 
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum MirrorCommand {
-    /// Print the path to the mirror config file.
-    #[usage(effect = "read")]
-    ConfigPath,
-    /// Print the path to the mirror directory.
-    #[usage(effect = "read")]
-    Dir,
-    /// Create a sample mirror config file if none exists.
-    #[usage(effect = "write")]
-    Init,
-    /// List configured mirror repositories.
-    #[usage(effect = "read")]
-    List,
-    /// Clone or update all configured mirror repositories.
-    #[usage(effect = "write")]
-    Sync {
-        /// Maximum concurrent git operations.
-        #[usage(short = 'j', long, default = "4", value_hint = usage_rs::ValueHint::Other)]
-        jobs: InRange<1>,
-    },
-    /// Check if local mirrors are up to date with their remotes.
-    #[usage(effect = "read")]
-    Status {
-        /// Maximum concurrent git operations.
-        #[usage(short = 'j', long, default = "4", value_hint = usage_rs::ValueHint::Other)]
-        jobs: InRange<1>,
-        /// Compare against cached remote refs instead of contacting remotes.
-        #[usage(long)]
-        offline: bool,
-    },
-    /// Watch mirror repos for upstream changes and send desktop notifications.
-    #[usage(effect = "read")]
-    Watch {
-        /// Tag of the repos to watch, as `lum repos mirror list` shows it.
-        #[usage(complete = complete::mirror_tags)]
-        tag: String,
-        /// Number of poll cycles to run. Test/support plumbing; omit for infinite (Ctrl+C to stop).
-        #[usage(long, hide)]
-        cycles: Option<usize>,
-    },
-}
 #[derive(Debug, usage_rs::Subcommands)]
 pub enum YtCommand {
     /// Download audio from YouTube URL(s).

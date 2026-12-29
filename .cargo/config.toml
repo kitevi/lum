@@ -2,6 +2,6 @@
 local-install = "run --package xtask -- install"
 
 # ureq's TLS builds AWS-LC, which on x86-64 Windows needs NASM unless it uses AWS-LC's prebuilt NASM
-# objects. An installed NASM is still used first (see ADR-0019).
+# objects. An installed NASM is still used first (see CONTEXT.md).
 [env]
 AWS_LC_SYS_PREBUILT_NASM = "1"

@@ -26,32 +26,32 @@ fn only_settings_that_differ_are_set() {
             .filter(|call| !call.starts_with("defaults read"))
             .collect::<Vec<_>>()
     };
-    home.lum(&["dotfiles", "install", "keyboard", "--dry-run"])
+    home.lum(&["setup", "install", "keyboard", "--dry-run"])
         .success()
         .stdout(contains("• keyboard: would set KeyRepeat to 1 (fast)\n"));
     assert!(changes().is_empty());
 
     for (name, settings) in [("keyboard", 3), ("mouse", 5)] {
         assert!(
-            home.listed("dotfiles", name)
+            home.listed("setup", name)
                 .starts_with(&format!("{name} macos not installed partial "))
         );
-        home.lum(&["dotfiles", "install", name])
+        home.lum(&["setup", "install", name])
             .success()
             .stdout(contains("  Log out and back in for it.\n"));
         assert_eq!(changes().len(), settings);
         assert!(
-            home.listed("dotfiles", name)
+            home.listed("setup", name)
                 .starts_with(&format!("{name} macos installed partial "))
         );
-        home.lum(&["dotfiles", "install", name])
+        home.lum(&["setup", "install", name])
             .success()
             .stdout(format!("• {name}: up to date\n"));
         assert!(changes().is_empty());
     }
 
     home.put("com.apple.mouse.scaling", "2.5\n");
-    home.lum(&["dotfiles", "install", "mouse"]).success();
+    home.lum(&["setup", "install", "mouse"]).success();
     assert_eq!(
         changes(),
         ["defaults write -g com.apple.mouse.scaling -float 3"]
@@ -59,15 +59,31 @@ fn only_settings_that_differ_are_set() {
 }
 
 #[test]
+fn a_partial_setting_is_outdated_and_update_finishes_it() {
+    let home = Home::new();
+    home.program("bin/defaults", DEFAULTS);
+    home.put("KeyRepeat", "1\n");
+    assert!(
+        home.listed("setup", "keyboard")
+            .starts_with("keyboard macos outdated partial ")
+    );
+    home.lum(&["setup", "update", "keyboard"]).success();
+    assert!(
+        home.listed("setup", "keyboard")
+            .starts_with("keyboard macos installed partial ")
+    );
+}
+
+#[test]
 fn an_uninstall_leaves_other_values_alone() {
     let home = Home::new();
     home.program("bin/defaults", DEFAULTS);
-    let uninstall = || home.lum(&["dotfiles", "uninstall", "keyboard"]);
+    let uninstall = || home.lum(&["setup", "uninstall", "keyboard"]);
     uninstall()
         .code(1)
         .stderr(contains("keyboard: lum has not installed it"));
 
-    home.lum(&["dotfiles", "install", "keyboard"]).success();
+    home.lum(&["setup", "install", "keyboard"]).success();
     home.put("KeyRepeat", "2\n");
     uninstall()
         .success()
@@ -84,17 +100,11 @@ fn rosetta_is_installed_once_and_for_good() {
     home.program("bin/softwareupdate", "touch \"$HOME/rosetta\"");
     for (args, says) in [
         (
-            &["dotfiles", "install", "rosetta", "--dry-run"][..],
+            &["setup", "install", "rosetta", "--dry-run"][..],
             "• rosetta: would install\n",
         ),
-        (
-            &["dotfiles", "install", "rosetta"],
-            "✓ rosetta: installed\n",
-        ),
-        (
-            &["dotfiles", "install", "rosetta"],
-            "• rosetta: up to date\n",
-        ),
+        (&["setup", "install", "rosetta"], "✓ rosetta: installed\n"),
+        (&["setup", "install", "rosetta"], "• rosetta: up to date\n"),
     ] {
         home.lum(args).success().stdout(says);
     }
@@ -103,7 +113,7 @@ fn rosetta_is_installed_once_and_for_good() {
     assert_eq!(calls.matches("softwareupdate").count(), 1, "{calls}");
     assert!(calls.contains(install), "{calls}");
 
-    home.lum(&["dotfiles", "uninstall", "rosetta"])
+    home.lum(&["setup", "uninstall", "rosetta"])
         .code(1)
         .stderr(contains("rosetta: macOS has no way to uninstall it"));
 }

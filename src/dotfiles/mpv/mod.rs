@@ -13,6 +13,7 @@ pub(super) const MPV: App = App {
     name: "mpv",
     description: "mpv, a player for video and images: settings and scripts",
     systems: &["linux", "macos"],
+    target: "mpv",
     folder: crate::paths::mpv_config_dir,
     is_config,
     parts: &[
@@ -85,18 +86,19 @@ pub(super) const MPV: App = App {
         },
     ],
     mark: ("mpv.conf", "Written by lum"),
+    old_marks: &[],
+    plugins: &[],
     font: None,
     programs: &[
+        ("mpv", "`lum mise install` installs it."),
         (
-            "mpv",
-            if cfg!(target_os = "macos") {
-                "`lum dotfiles install homebrew` installs it."
-            } else {
-                "install it with your package manager."
-            },
+            "ffmpeg",
+            "the gallery needs it to make thumbnails; `lum mise install` installs it.",
         ),
-        ("ffmpeg", "the gallery needs it to make thumbnails."),
-        ("python3", "sponsorblock needs it to skip segments."),
+        (
+            "python3",
+            "sponsorblock needs it to skip segments; `lum mise install` installs it.",
+        ),
     ],
     running: None,
 };

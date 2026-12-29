@@ -1,8 +1,8 @@
 # mpv's Configuration
 
-`lum dotfiles install mpv` gives mpv uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. How the command works is in [`../README.md`](../README.md).
+`lum config install mpv` gives mpv uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. How the command works is in [`../README.md`](../README.md).
 
-mpv itself comes from `lum dotfiles install homebrew` on a Mac and from the package manager elsewhere. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
+mpv itself comes from `lum mise install`, along with the ffmpeg and Python 3 its scripts need. Without mpv on `PATH`, `install` and `update` fail before changing anything and `list` says `unavailable`. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
 
 ## Config Folder
 
@@ -10,7 +10,7 @@ mpv itself comes from `lum dotfiles install homebrew` on a Mac and from the pack
 
 Everything in the folder is configuration but what mpv and SponsorBlock write themselves:
 
-- `scripts/sponsorblock_shared/sponsorblock.txt` is the ID SponsorBlock submits segments and votes under. It makes another when that is gone, but not the same. After `lum dotfiles uninstall mpv` it is all that is left, and mpv says at every start that it `Cannot find main.*` in its folder. Delete `scripts/` to give up the ID and the message.
+- `scripts/sponsorblock_shared/sponsorblock.txt` is the ID SponsorBlock submits segments and votes under. It makes another when that is gone, but not the same. After `lum config uninstall mpv` it is all that is left, and mpv says at every start that it `Cannot find main.*` in its folder. Delete `scripts/` to give up the ID and the message.
 - `watch_later/`, `watch_history.jsonl` and `command_history.txt` are where playback stopped and mpv's histories. mpv keeps them here on macOS, and in `~/.local/state/mpv` on Linux.
 
 ## Settings
@@ -28,7 +28,7 @@ Everything in the folder is configuration but what mpv and SponsorBlock write th
 
 ## Scripts
 
-They come from GitHub, and every `lum dotfiles install mpv` brings the newest commit of each:
+They come from GitHub, and every `lum config install mpv` brings the newest commit of each:
 
 | Part | Repository | Installed as |
 | --- | --- | --- |
@@ -38,13 +38,13 @@ They come from GitHub, and every `lum dotfiles install mpv` brings the newest co
 | `image-viewer` | `occivink/mpv-image-viewer` | `scripts/status-line.lua` only; mpv does the rest itself |
 | `sponsorblock` | `po5/mpv_sponsorblock` | `sponsorblock.lua` and `sponsorblock_shared/` as they are, in `scripts/` |
 
-uosc comes without its helper, ziggy, which upstream builds for releases only (ADR-0041): searching subtitles from uosc's menu needs it, and uosc's clipboard falls back to it where mpv has no clipboard of its own.
+uosc comes without its helper, ziggy, which upstream builds for releases only: searching subtitles from uosc's menu needs it, and uosc's clipboard falls back to it where mpv has no clipboard of its own.
 
-SponsorBlock keeps its own options (ADR-0043): it skips sponsor segments and marks intros, outros, self-promotion and the like as chapters. `g` marks where a segment starts and ends, `G` submits it, and `h` `H` vote on one. `input.conf` binds `g` once more, since the gallery's script claims it too, and without that line it would go to whichever of the two loads last. Image mode has other uses for all four.
+SponsorBlock keeps its own options: it skips sponsor segments and marks intros, outros, self-promotion and the like as chapters. `g` marks where a segment starts and ends, `G` submits it, and `h` `H` vote on one. `input.conf` binds `g` once more, since the gallery's script claims it too, and without that line it would go to whichever of the two loads last. Image mode has other uses for all four.
 
 ## Image Mode
 
-mpv shows videos, songs and images from one config folder (ADR-0040). Four profiles in `mpv.conf` switch it into image mode when a file shows as an image, a still that is not a song's cover art or an animated GIF, WebP or PNG, and back out for a video or a song:
+mpv shows videos, songs and images from one config folder. Four profiles in `mpv.conf` switch it into image mode when a file shows as an image, a still that is not a song's cover art or an animated GIF, WebP or PNG, and back out for a video or a song:
 
 - `[image]` shows an image at its own size, fitted to the window when it is bigger (`video-unscaled=downscale-big`), recentered when it gets smaller than the window, in a window that keeps its size, with the next file read ahead. The status line is on, and uosc's timeline and playback controls are off. The screen may sleep.
 - `[image-bindings]` and `[non-image]` turn the `image` section of `input.conf` on and off through `input-commands`. The section is turned on with `allow-vo-dragging`, without which mpv starts no window drag over it. `user-data/lum/image` remembers which mode mpv is in through the moment between two files, when there is no track for a profile to look at. `[non-image]` also takes the zoom off.
@@ -93,8 +93,8 @@ ffmpeg makes the thumbnails, four at a time, into `~/.cache/thumbnails/mpv-galle
 
 ## Resizing
 
-lum turns the border off, so nothing outside the window takes a press. Under Wayland, mpv resizes from a band inside the window instead: a left press within 32 pixels of an edge resizes it, and any other press moves it (ADR-0044). The band is 16 pixels by default, and uosc's timeline and window buttons covered it where they reach an edge, so lum widens it and starts uosc's controls past it, behind a border that draws nothing. Fullscreen and maximized windows have neither, and mpv shows no resize cursor before the press. Under X11 the band does nothing while uosc's controls stay in from the edge. macOS has no band: its window resizes from the system's own thin edge, like any other, and lum writes neither setting there.
+lum turns the border off, so nothing outside the window takes a press. Under Wayland, mpv resizes from a band inside the window instead: a left press within 32 pixels of an edge resizes it, and any other press moves it. The band is 16 pixels by default, and uosc's timeline and window buttons covered it where they reach an edge, so lum widens it and starts uosc's controls past it, behind a border that draws nothing. Fullscreen and maximized windows have neither, and mpv shows no resize cursor before the press. Under X11 the band does nothing while uosc's controls stay in from the edge. macOS has no band: its window resizes from the system's own thin edge, like any other, and lum writes neither setting there.
 
 ## Tests
 
-Image mode, with its profiles switching and its keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` pointing there, both `lum dotfiles install mpv` and `mpv` leave your own setup alone.
+Image mode, with its profiles switching and its keys doing what the table says, needs a real mpv and has no test. Try it in a scratch folder: with `MPV_HOME` pointing there, both `lum config install mpv` and `mpv` leave your own setup alone.

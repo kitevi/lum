@@ -14,18 +14,16 @@ use super::{
     catalog::App,
     part::{Files, Part},
 };
-use crate::{
-    apps::install::remove_path,
-    paths::{config_file, home_dir, normalize_path, xdg_config_home},
-};
+use crate::paths::{config_file, home_dir, normalize_path, xdg_config_home};
 
+#[derive(Clone)]
 pub(super) struct Folder {
     pub path: PathBuf,
     /// Everything in it, by path, and only the top of what is not configuration.
     entries: Vec<(PathBuf, Kind)>,
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Kind {
     /// A file of the configuration.
     File,
@@ -141,9 +139,24 @@ impl Folder {
             fs::create_dir_all(folder)?;
             let mut temp = NamedTempFile::new_in(folder)?;
             temp.write_all(contents)?;
+            if let Ok(metadata) = fs::metadata(&file) {
+                temp.as_file().set_permissions(metadata.permissions())?;
+            }
             temp.persist(&file)?;
             Ok(())
         };
         swap().with_context(|| format!("failed to write {}", file.display()))
     }
+}
+
+/// Remove a file, symlink or folder; a missing one is fine.
+fn remove_path(path: &Path) -> Result<()> {
+    let removed = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        // Windows removes a link to a folder as it does a folder.
+        Ok(_) => fs::remove_file(path).or_else(|error| fs::remove_dir(path).map_err(|_| error)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    };
+    removed.with_context(|| format!("failed to remove {}", path.display()))
 }

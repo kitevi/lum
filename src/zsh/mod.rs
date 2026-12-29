@@ -1,17 +1,18 @@
-//! `zsh`: lum's block in its startup files. The rest of both files is the user's. See `README.md`
-//! and ADR-0053.
+//! `zsh`: lum's block in its startup files. The rest of both files is the user's. See `README.md`.
 
 use std::{env, fs, path::PathBuf};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::{
     git_id::artifacts::read_optional,
-    items::{DELETE, INSTALL, Item, NOT_INSTALLED, Run, State, UPDATE},
+    items::{DELETE, INSTALL, Intent, Item, NOT_INSTALLED, Ownership, Plan, Run, State, UPDATE},
     paths::{home_path, zsh_config_dir},
 };
 
 pub(crate) struct Zsh;
+
+const NO_ZSH: &str = "zsh is not on PATH; install it with your package manager";
 
 const BEGIN: &str = "# >>> lum >>>";
 const END: &str = "# <<< lum <<<";
@@ -34,11 +35,21 @@ impl Item for Zsh {
         "Environment, editor, prompt and shortcuts, in a block of .zprofile and .zshrc"
     }
 
-    fn is_shared(&self) -> bool {
-        true
+    fn ownership(&self) -> Ownership {
+        Ownership::Partial
+    }
+
+    fn platform_unavailable(&self) -> Option<String> {
+        unsupported_platform()
     }
 
     fn state(&self) -> Result<State> {
+        if let Some(reason) = unsupported_platform() {
+            return Ok(State::Unavailable(reason));
+        }
+        if crate::homebrew::program("zsh").is_none() {
+            return Ok(State::Unavailable(NO_ZSH.into()));
+        }
         let files = startup_files()?;
         Ok(if files.iter().all(|file| file.text == file.without) {
             State::NotInstalled
@@ -49,17 +60,29 @@ impl Item for Zsh {
         })
     }
 
-    fn install(&self, run: &mut Run) -> Result<()> {
-        let files = startup_files()?;
-        install_lum(run)?;
-        for file in files.iter().filter(|file| file.text != file.with) {
-            run.step(UPDATE, file.path.display(), || file.write(&file.with))?;
+    fn plan(&'static self, _intent: Intent, _force: bool) -> Result<Plan> {
+        if let Some(reason) = unsupported_platform() {
+            bail!(reason);
         }
-        run.follow_up(NEW_SHELL);
-        Ok(())
+        ensure!(crate::homebrew::program("zsh").is_some(), NO_ZSH);
+        let files = startup_files()?;
+        let mut plan = Plan::new();
+        install_lum(&mut plan)?;
+        for file in files.iter().filter(|file| file.text != file.with) {
+            let path = file.path.clone();
+            let with = file.with.clone();
+            plan.step(UPDATE, path.display().to_string(), move |_| {
+                write_startup(&path, &with)
+            });
+        }
+        plan.follow_up(NEW_SHELL);
+        Ok(plan)
     }
 
     fn uninstall(&self, run: &mut Run) -> Result<()> {
+        if let Some(reason) = unsupported_platform() {
+            bail!(reason);
+        }
         let files = startup_files()?;
         for file in files.iter().filter(|file| file.text != file.without) {
             let block = format!("lum's block in {}", file.path.display());
@@ -72,6 +95,10 @@ impl Item for Zsh {
 }
 
 const NEW_SHELL: &str = "Open a new shell for it. Those that are open keep what they had.";
+
+fn unsupported_platform() -> Option<String> {
+    cfg!(windows).then(|| "only supported on Linux and macOS".into())
+}
 
 /// One of zsh's startup files.
 struct Startup {
@@ -105,10 +132,14 @@ fn startup_files() -> Result<Vec<Startup>> {
 
 impl Startup {
     fn write(&self, text: &str) -> Result<()> {
-        fs::create_dir_all(zsh_config_dir()?)
-            .and_then(|()| fs::write(&self.path, text))
-            .with_context(|| format!("failed to write {}", self.path.display()))
+        write_startup(&self.path, text)
     }
+}
+
+fn write_startup(path: &std::path::Path, text: &str) -> Result<()> {
+    fs::create_dir_all(zsh_config_dir()?)
+        .and_then(|()| fs::write(path, text))
+        .with_context(|| format!("failed to write {}", path.display()))
 }
 
 /// `text` with lum's block as it should be: where it is, or else first, so that what the user has
@@ -148,17 +179,19 @@ fn around_block(text: &str) -> Result<Option<(&str, &str)>> {
 
 /// Put lum where the block has it on `PATH`, since the block runs it. One that is there, or
 /// elsewhere on `PATH`, stays the one it is.
-fn install_lum(run: &mut Run) -> Result<()> {
+fn install_lum(plan: &mut Plan) -> Result<()> {
     let lum = home_path(".local/bin/lum")?;
     if lum.exists() || which::which("lum").is_ok() {
         return Ok(());
     }
-    run.step(INSTALL, lum.display(), || {
+    let what = lum.display().to_string();
+    plan.step(INSTALL, what, move |_| {
         fs::create_dir_all(home_path(".local/bin")?)
             .and_then(|()| fs::copy(env::current_exe()?, &lum))
             .with_context(|| format!("failed to install {}", lum.display()))?;
         Ok(())
-    })
+    });
+    Ok(())
 }
 
 #[cfg(test)]

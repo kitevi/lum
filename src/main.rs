@@ -1,14 +1,10 @@
-mod apps;
-mod artifact;
 mod backup;
 mod cli;
 mod display;
 mod dotfiles;
 mod env;
-mod fonts;
 mod git_id;
 mod github;
-mod gitlab;
 mod homebrew;
 mod items;
 mod k1;
@@ -17,9 +13,8 @@ mod macos;
 mod mise;
 mod paths;
 mod private_file;
+mod process;
 mod radio;
-mod repos;
-mod tools;
 mod tray;
 mod vol;
 mod vscode;
@@ -61,16 +56,18 @@ fn run(cli: Cli) -> Result<()> {
         Commands::GitCredential { .. } => unreachable!("credential helper handled before logging"),
         Commands::Backup { command } => backup::run(command),
         Commands::Radio { command } => radio::run(command),
-        Commands::Repos { command } => repos::run(command),
         Commands::Env { command } => env::run(command),
         Commands::GitId { command } => git_id::run(command),
-        Commands::Packages { command } => items::run_packages(command),
-        Commands::Dotfiles { command } => items::run_dotfiles(command),
+        Commands::Vscode { command } => items::run_vscode(command),
+        Commands::Config { command } => items::run_config(command),
+        Commands::Mise { command } => items::run_mise(command),
+        Commands::Homebrew { command } => items::run_homebrew(command),
+        Commands::Font => dotfiles::install_font(),
+        Commands::Setup { command } => items::run_setup(command),
         Commands::Yt { command } => yt::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),
-        #[cfg(target_os = "macos")]
         Commands::StatusTray => tray::status::run(),
     }
 }

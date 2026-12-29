@@ -1,6 +1,6 @@
 # Display Subcommand
 
-`lum display` turns HiDPI on and off for monitors that aren't Retina: on for sharp text, off for games. It does the job of Crisp or Acuity without an app. `lum display srgb` gives the same monitors the sRGB color profile. macOS only; elsewhere it refuses to run. Why it works this way is in ADR-0029, ADR-0030, ADR-0032 for sRGB and, for the tray, ADR-0022.
+`lum display` turns HiDPI on and off for monitors that aren't Retina: on for sharp text, off for games. It does the job of Crisp or Acuity without an app. `lum display srgb` gives the same monitors the sRGB color profile. macOS only; elsewhere it refuses to run. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
 
 ## CLI Shape
 
@@ -38,7 +38,7 @@ macOS only offers HiDPI sizes for monitors it treats as high-density. For the ot
 
 ## Tray
 
-`off` lasts until logout, so a tray icon shows it until HiDPI is back on (ADR-0022).
+`off` lasts until logout, so a tray icon shows it until HiDPI is back on.
 
 - The menu holds a disabled line for each monitor with HiDPI off, worded as `lum display status` prints it.
 - While a station is loaded, its runner's tray shows the lines above the radio's items, and its icon becomes the monitor with the radio over its corner.
@@ -48,7 +48,7 @@ macOS only offers HiDPI sizes for monitors it treats as high-density. For the ot
 
 ## sRGB
 
-`lum display srgb` gives each monitor `lum display` manages the sRGB color profile, the one System Settings > Displays > Color profile shows, unless one was picked for it (ADR-0032).
+`lum display srgb` gives each monitor `lum display` manages the sRGB color profile, the one System Settings > Displays > Color profile shows, unless one was picked for it.
 
 - ColorSync keeps a display's profiles under its UUID, from `CGDisplayCreateUUIDFromDisplayID`. `ColorSyncDeviceCopyDeviceInfo` gives the factory profiles, the ones macOS made for the display, and the custom ones picked in their place, by profile ID. The default profile's ID, `DeviceDefaultProfileID` among the factory profiles, is a string such as `"1"`, and each profile is a file URL.
 - With no custom profile, or a null one, the monitor uses the profile macOS made, and lum asks `Give it the sRGB profile, in place of the one macOS made for it?`, no by default. On yes it maps the default ID to `/System/Library/ColorSync/Profiles/sRGB Profile.icc` with `ColorSyncDeviceSetCustomProfiles`, for the current user on this Mac, and reads it back to confirm: `sRGB profile set.` Otherwise: `Keeps the profile macOS made for it.`

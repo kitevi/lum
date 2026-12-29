@@ -15,11 +15,11 @@ lum yt rss [--id-only] [--videos-only] <URL...>  # Channel RSS feed URL(s)
 
 `audio` and `video` take any mix of URLs and files. An argument that is an existing file (and has no `://`) is read as a list: one URL per line, with blank lines and lines starting with `#`, `;` or `]` ignored, as with yt-dlp's own `-a`. URLs are downloaded in argument order. An argument with a path separator that is neither a URL nor an existing file is an error naming it, so a typo'd file name doesn't surface as yt-dlp's "not a valid URL". Either way at least one URL is needed.
 
-Each URL is downloaded by its own yt-dlp run, in order, and lum stops at the first that fails, naming the URL (ADR-0038).
+Each URL is downloaded by its own yt-dlp run, in order, and lum stops at the first that fails, naming the URL.
 
 ## Dependencies
 
-Both come from `$PATH`; lum never downloads them (ADR-0036). A command that needs a missing one fails before it does anything.
+`lum mise install` installs both. They come from `$PATH`; lum never downloads them. A command that needs a missing one fails before it does anything.
 
 - **yt-dlp** — required by every command.
 - **ffmpeg** — required by `video`, where yt-dlp merges video and audio with it. `audio`, `album` and `rss` don't need it.

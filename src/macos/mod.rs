@@ -1,13 +1,12 @@
-//! `keyboard` and `mouse`: macOS's settings for them, and `rosetta`. See `README.md` and
-//! ADR-0053.
+//! `keyboard` and `mouse`: macOS's settings for them, and `rosetta`. See `README.md`.
 
 use std::process::Command;
 
 use anyhow::{Result, bail, ensure};
 
 use crate::{
-    apps::{run_in_terminal, run_tool},
-    items::{DELETE, INSTALL, Item, NOT_INSTALLED, Run, SET, State},
+    items::{DELETE, INSTALL, Intent, Item, NOT_INSTALLED, Ownership, Plan, Run, SET, State},
+    process::{run_in_terminal, run_tool},
 };
 
 /// Some of macOS's settings, all of which lum sets.
@@ -80,32 +79,53 @@ impl Item for Settings {
         self.description
     }
 
-    fn is_shared(&self) -> bool {
-        true
+    fn ownership(&self) -> Ownership {
+        Ownership::Partial
     }
 
-    /// Some of them alone can be the user's own, so only all of them count.
+    fn platform_unavailable(&self) -> Option<String> {
+        self.unsupported_platform()
+    }
+
     fn state(&self) -> Result<State> {
-        Ok(if self.settings.iter().all(is_set) {
+        if let Some(reason) = self.unsupported_platform() {
+            return Ok(State::Unavailable(reason));
+        }
+        let set = self
+            .settings
+            .iter()
+            .filter(|setting| is_set(setting))
+            .count();
+        Ok(if set == self.settings.len() {
             State::Installed
-        } else {
+        } else if set == 0 {
             State::NotInstalled
+        } else {
+            State::Outdated
         })
     }
 
-    fn install(&self, run: &mut Run) -> Result<()> {
+    fn plan(&'static self, _intent: Intent, _force: bool) -> Result<Plan> {
+        if let Some(reason) = self.unsupported_platform() {
+            bail!(reason);
+        }
+        let mut plan = Plan::new();
         for setting in self.settings.iter().filter(|setting| !is_set(setting)) {
             let (key, kind, value, what) = setting;
-            run.step(SET, format!("{key} to {value} ({what})"), || {
+            let what = format!("{key} to {value} ({what})");
+            plan.step(SET, what, move |_| {
                 defaults(&["write", "-g", key, kind, value]).map(drop)
-            })?;
+            });
         }
-        run.follow_up(LOG_OUT);
-        Ok(())
+        plan.follow_up(LOG_OUT);
+        Ok(plan)
     }
 
     /// Go back to macOS's own values.
     fn uninstall(&self, run: &mut Run) -> Result<()> {
+        if let Some(reason) = self.unsupported_platform() {
+            bail!(reason);
+        }
         for setting in self.settings.iter().filter(|setting| is_set(setting)) {
             let (key, ..) = setting;
             run.step(DELETE, key, || defaults(&["delete", "-g", key]).map(drop))?;
@@ -113,6 +133,12 @@ impl Item for Settings {
         ensure!(run.changed, NOT_INSTALLED);
         run.follow_up(LOG_OUT);
         Ok(())
+    }
+}
+
+impl Settings {
+    fn unsupported_platform(&self) -> Option<String> {
+        (!cfg!(target_os = "macos")).then(|| "only supported on macOS".into())
     }
 }
 
@@ -154,11 +180,22 @@ impl Item for Rosetta {
         "Runs programs made for Intel Macs on Apple silicon"
     }
 
-    fn is_shared(&self) -> bool {
-        true
+    fn ownership(&self) -> Ownership {
+        Ownership::Partial
+    }
+
+    fn platform_unavailable(&self) -> Option<String> {
+        self.unsupported_platform()
+    }
+
+    fn uninstall_refusal(&self) -> Option<&'static str> {
+        Some("macOS has no way to uninstall it")
     }
 
     fn state(&self) -> Result<State> {
+        if let Some(reason) = self.unsupported_platform() {
+            return Ok(State::Unavailable(reason));
+        }
         let receipt = ["--pkg-info", "com.apple.pkg.RosettaUpdateAuto"];
         Ok(match run_tool(Command::new("pkgutil").args(receipt)) {
             Ok(_) => State::Installed,
@@ -166,18 +203,34 @@ impl Item for Rosetta {
         })
     }
 
-    fn install(&self, run: &mut Run) -> Result<()> {
-        if self.state()? == State::Installed {
-            return Ok(());
+    fn plan(&'static self, _intent: Intent, _force: bool) -> Result<Plan> {
+        if let Some(reason) = self.unsupported_platform() {
+            bail!(reason);
         }
-        run.step(INSTALL, "", || {
-            let mut install = Command::new("softwareupdate");
-            install.args(["--install-rosetta", "--agree-to-license"]);
-            run_in_terminal("softwareupdate --install-rosetta", &mut install)
-        })
+        let mut plan = Plan::new();
+        if self.state()? != State::Installed {
+            plan.step(INSTALL, "", move |_| {
+                let mut install = Command::new("softwareupdate");
+                install.args(["--install-rosetta", "--agree-to-license"]);
+                run_in_terminal("softwareupdate --install-rosetta", &mut install)
+            });
+        }
+        Ok(plan)
     }
 
     fn uninstall(&self, _: &mut Run) -> Result<()> {
         bail!("macOS has no way to uninstall it")
+    }
+}
+
+impl Rosetta {
+    fn unsupported_platform(&self) -> Option<String> {
+        if !cfg!(target_os = "macos") {
+            Some("only supported on macOS".into())
+        } else if !cfg!(target_arch = "aarch64") {
+            Some("only supported on Apple Silicon Macs".into())
+        } else {
+            None
+        }
     }
 }

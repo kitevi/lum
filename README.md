@@ -1,11 +1,15 @@
 # lum
 
-`lum` is a small opinionated CLI toolbox for setting up a new machine and its shell environment variables, installing a curated set of developer tools and desktop apps, listening to internet radio stations or letting lum pick a random one, checking local Git repositories, and managing folder-based Git identities.
+`lum` is a small opinionated CLI toolbox for setting up a new machine and its shell environment variables, installing a curated set of developer tools and desktop apps, listening to internet radio stations or letting lum pick a random one, and managing folder-based Git identities.
 
 The most useful commands for new users are:
 
-- `lum packages` — install and update apps and tools, such as mGBA and Blood. See [Packages](#packages).
-- `lum dotfiles` — set up mpv, Tern, zsh, mise, Homebrew and macOS the way lum has them. See [Dotfiles](#dotfiles).
+- `lum vscode` — give VS Code lum's own extensions. See [VS Code](#vs-code).
+- `lum config` — keep mpv and Tern configuration exactly as lum has it. See [Config](#config).
+- `lum mise` — own mise and the runtimes and tools in its global config. See [Mise](#mise).
+- `lum homebrew` — own Homebrew and what is on its list. See [Homebrew](#homebrew).
+- `lum font` — install Tern's DMCA Sans Serif font with Fontist, through mise.
+- `lum setup` — set up zsh and macOS settings the way lum has them. See [Setup](#setup).
 - `lum env` — manage API-key-style environment variables and add lum's managed tool directory to your shell `PATH`.
 - `lum radio random` — play a random built-in station, never the one already playing.
 - `lum yt` — download audio or video from YouTube with yt-dlp, one URL at a time or from a file of URLs.
@@ -113,7 +117,7 @@ For zsh, add this to `~/.zshrc`:
 eval "$(lum env init --shell zsh)"
 ```
 
-`lum dotfiles install zsh` adds it too, with the rest of lum's [zsh configuration](#dotfiles).
+`lum setup install zsh` adds it too, with the rest of lum's [zsh configuration](#setup).
 
 For fish, add this to `~/.config/fish/config.fish`:
 
@@ -172,101 +176,133 @@ lum env bin-dir
 
 With the shell setup above, `lum env set` and `lum env unset` update the current shell at once. Programs that are already running keep the environment they started with.
 
-## Packages
+## VS Code
 
-`lum packages` is what lum installs itself, per user and without admin rights:
+`lum vscode` gives VS Code the extensions lum bundles:
 
-| Name | Category | What it is | Runs on |
-| --- | --- | --- | --- |
-| `mgba` | app | Game Boy Advance emulator | Linux, macOS and Windows |
-| `octomac` | app | OctoWoW launcher (OctoMacLauncher) | macOS on Apple Silicon |
-| `snes9x` | app | Super Nintendo emulator | Linux, macOS and Windows |
-| `ctagapult` | extension | Has Ctrl+click in VS Code go to definitions without a language server. It needs ripgrep and [Universal Ctags](https://ctags.io), and says so when one is missing | Linux, macOS and Windows |
-| `dmca-sans-serif` | font | Sans serif font with the measures of Consolas | Linux, macOS and Windows |
-| `blood` | tool | Compiler for [Blood](https://blood-lang.org), a systems programming language in early pre-alpha | Linux on x86-64 and arm64, macOS 15 or newer on Apple Silicon |
+| Name | What it is |
+| --- | --- |
+| `blood` | Syntax highlighting and bracket rules for [Blood](https://blood-lang.org), from upstream's TextMate extension (MIT) |
+| `ctagapult` | Has Ctrl+click in VS Code go to definitions without a language server. It needs ripgrep and [Universal Ctags](https://ctags.io), and says so when one is missing |
 
 ```sh
-lum packages list              # what there is for your system, and what of it is installed
-lum packages status mgba       # installed and latest version, settings
-lum packages install mgba      # safe to repeat: what is there already is brought up to date
-lum packages update            # everything lum installed, or only what you name
-lum packages uninstall mgba
+lum vscode list              # what lum can give VS Code, and which are installed
+lum vscode status blood      # installed version and what an install would change
+lum vscode install           # both extensions
+lum vscode install blood
+lum vscode update            # lum's extensions, or only what you name
+lum vscode uninstall blood
 ```
 
-`install`, `update` and `uninstall` take several names, and `--dry-run` to say what would change without changing it. An app or a tool that is `unmanaged` is there, but lum did not install it. lum leaves it alone unless you replace it with `lum packages install <name> --force`.
+`install` without names installs both, and `update` without names updates those lum installed. `--dry-run` says what would change, and `install --force` reinstalls even when the version is current. VS Code's `code` has to be on `PATH`; without it, the extensions are `unavailable`. VS Code is the record: each extension has its real SemVer version plus build metadata naming its provenance and a hash of the bundled files (`1.0.0+sha…` for ctagapult, `0.1.0+blood.0.0.26.sha…` for blood), so a second install changes nothing and an extension removed in VS Code comes back. Open windows keep an updated extension until they are reloaded. Blood's compiler is on mise's list; see [Mise](#mise).
 
-### Apps
+## Mise
 
-lum keeps a few of their settings at its own values:
+`lum mise` owns [mise](https://mise.jdx.dev) itself and everything in its global config. Lum's list of runtimes and command-line tools, such as Node, Java, Go, Rust, ripgrep, Neovim, Blood and Claude Code, is `src/mise/config/config.toml`. It also installs the tools lum's own commands use: bash, ffmpeg (with ffplay), Python 3, yt-dlp, Universal Ctags on Linux and macOS, and mpv on Linux. On a Mac, `lum homebrew install` installs mpv.
 
-- `mgba`: `updateAutoCheck=0`, since lum does the updating.
-- `snes9x`: on Windows, saves go to `~\ROMs` instead of the program folder.
+```sh
+lum mise list                     # the tools on lum's list
+lum mise config                   # print lum's config.toml, read-only
+lum mise status                   # state, and what an install would change
+lum mise install --dry-run        # what would be installed and uninstalled
+lum mise install                  # installs mise if missing, then matches the list
+lum mise update                   # upgrades the tools on the list too, if any is outdated
+lum mise uninstall                # removes lum's config and uninstalls its tools
+```
 
-Where things go:
+`install` installs mise itself where it is missing, writes lum's config folder anew and deletes anything else in it, then runs `mise install` and `mise prune`. `update` upgrades only when something on the list is outdated. `uninstall` removes lum's config and prunes what was on it. See `src/mise/README.md`.
 
-| | Linux | macOS | Windows |
-| --- | --- | --- | --- |
-| App | `~/.local/share/lum/apps/<app>` | `~/Applications/lum/<App>.app` | `%LOCALAPPDATA%\Programs\lum\<app>` |
-| Launcher | `~/.local/share/applications/lum-<app>.desktop` | Launchpad and Spotlight | Start Menu, `lum` folder |
+Fontist is a Ruby gem on that list, so `lum mise install` puts Ruby and Fontist in place. `lum font` runs `mise exec -- fontist install "DMCA Sans Serif" --location user --update-fontconfig` for Tern's font, and `lum config install tern` runs it too.
 
-- lum sets only the settings it lists, and touches only those lines of the config file. Everything else (controls, BIOS paths, recent games) stays yours. `lum packages update` puts a changed lum setting back.
-- lum does not update an app, or change its settings, while it is running. Quit it first.
-- On Linux the AppImage is unpacked, so it runs without FUSE. Snes9x's AppImage still needs glibmm 2.4 from the system; on Arch, `sudo pacman -S glibmm`.
-- lum's copy of OctoMacLauncher opens without the Gatekeeper steps its release notes describe. If you update it from its own Play page instead, lum's recorded version lags until the next `lum packages update`.
-- An uninstall removes the app and its launcher, and keeps its saves. Its settings stay too, except snes9x's on Windows, which live in its program folder.
-- Keep ROMs in `~/ROMs`: `lum backup create roms` backs them up with their saves, and `lum backup restore roms <code>` restores them on another machine. mGBA saves beside each ROM everywhere, and so does snes9x on Linux; on Windows lum points snes9x's saves at `~\ROMs`. Snes9x on macOS always saves to `~/Library/Application Support/Snes9x`, which that backup does not cover. Quit the emulator first.
+Blood's compiler is on that list too. It needs Clang 16 or newer; on Linux, `blood run` and `blood test` also need lld (on Arch: `sudo pacman -S clang lld`), and on macOS Clang comes with the Xcode Command Line Tools. `lum vscode install blood` gives VS Code its syntax highlighting.
 
-### Blood
+## Homebrew
 
-- lum installs Blood's prebuilt release, a 125 MB download that takes 240 MB on disk, into the directory that `lum env init` puts on your `PATH`. On x86-64 it needs a CPU with AVX2: Intel Haswell, AMD Zen or newer.
-- Blood compiles your programs with Clang 16 or newer, which has to be on the system. On Linux, `blood run` and `blood test` need lld too, because GNU ld cannot link their debug builds ([blood#59](https://github.com/anomalyco/blood/issues/59)); on Arch, `sudo pacman -S clang lld`. On macOS, install the Xcode Command Line Tools.
-- Update Blood with lum: `blood update` refuses a copy that its own installer did not put there. If a project pins another compiler version, Blood downloads that one itself, into `~/.blood`.
-- Blood brings its own documentation for coding agents, most of which have never seen the language. `blood guide` is a short introduction, `blood guide std` covers the standard library and `blood guide list` shows every topic. The agent skill for the installed version is in `~/.local/share/lum/tools/blood/share/skill`, or `~/Library/Application Support/dev.ppowo.lum/tools/blood/share/skill` on macOS.
-- Where VS Code's `code` command is on your `PATH`, Blood brings its VS Code extension too, for syntax highlighting. Blood's makers have not put it on the Marketplace; the Blood extensions there are other people's. lum installs, updates and removes it with the compiler and gives it the compiler's version. After an update, reload the VS Code windows that are open. On macOS, **Shell Command: Install 'code' command in PATH** in VS Code sets the command up.
+`lum homebrew` owns [Homebrew](https://brew.sh) and what is on lum's list, `src/homebrew/config/Brewfile`: the macOS `mpv` formula and the casks. Machine-changing commands run on macOS and Linux. Homebrew casks exist only on macOS, and `mpv` is on the Brewfile only there because mise's build has no Cocoa video output, so the Brewfile marks them `if OS.mac?`. `lum homebrew list` shows every entry on every platform and `config` prints the whole file. Other command-line tools are on [mise's list](#mise), not here.
 
-## Dotfiles
+```sh
+lum homebrew list                 # formulae, casks and taps on the list, with their kind
+lum homebrew config               # print lum's Brewfile, read-only
+lum homebrew status               # state, and what an install would change
+lum homebrew install --dry-run    # what would be installed and uninstalled
+lum homebrew install              # installs Homebrew if missing, then matches the list
+lum homebrew update               # upgrades the packages on the list too, if any is outdated
+lum homebrew uninstall            # removes lum's Brewfile and uninstalls its packages
+```
 
-`lum dotfiles` is lum's setup for what comes from elsewhere. It has the same commands, and `lum dotfiles list` says how much of each is lum's:
+`install` installs Homebrew itself where it is missing, writes lum's config folder (`$XDG_CONFIG_HOME/homebrew/Brewfile`, or `~/.config/homebrew/Brewfile`) anew and deletes anything else in it, then runs `brew bundle install` and `brew bundle cleanup`. `update` upgrades only when something on the list is missing or outdated. `uninstall` removes lum's Brewfile and uninstalls the packages and casks that were on it; Homebrew itself and its taps stay. See `src/homebrew/README.md`.
+
+On a Mac, mGBA (`mgba-app`) and Snes9x (`snes9x`) are casks on that list. lum no longer installs desktop apps itself; old `lum packages` installs, launchers and `apps-state.json` are left alone and can be deleted by hand. Keep ROMs in `~/ROMs` so `lum backup create roms` backs up games and saves; see `src/backup/README.md`.
+
+## Config
+
+`lum config` keeps the configuration of [mpv](https://mpv.io) and [Tern](https://stencil.so/tern) exactly as lum has it. Both are all lum's: an install replaces what differs and deletes whatever lum does not have in the app's config folder, whoever put it there. What the app keeps for itself, such as history and sessions, stays.
+
+| Name | What it does | Runs on |
+| --- | --- | --- |
+| `mpv` | sets up mpv for video and images | Linux and macOS |
+| `tern` | sets up the Tern terminal | Linux, macOS and Windows |
+
+Every item is listed on every system; on one it does not support it is `unavailable`, and named commands fail with the reason.
+
+```sh
+lum config list                     # how each configuration stands
+lum config status mpv               # fetch scripts and show what an install would change
+lum config install mpv --dry-run    # what would be installed and uninstalled
+lum config install mpv              # safe to repeat, and says when it is up to date
+lum config install                  # installs both configurations
+lum config update                   # updates what lum has configured
+lum config update mpv               # updates what is named
+lum config uninstall tern           # removes lum's configuration
+```
+
+`list` stays offline and counts extras and missing parts; `status <name>` fetches scripts and shows what an install would change. `install` without names goes through both; `uninstall` always takes a name. Tern's plugins are installed and removed through `tern plugin install` and `tern plugin remove`, so Tern loads and reloads them itself.
+
+- **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
+- **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, four small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. The font comes from Fontist through mise, so `lum mise install` must have put Fontist in place; `lum font` installs the font alone. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
+
+`lum config` does not install mpv or Tern; `lum mise install` installs ffmpeg, Python 3 and, on Linux, mpv, while on a Mac `lum homebrew install` installs mpv and Tern. To change a configuration or a list, change `config/` in `src/homebrew/`, `src/mise/`, `src/zsh/` or the app's folder in `src/dotfiles/`, and install lum again; `lum homebrew install`, `lum mise install` and `lum config install` put their files in place. Each of these folders has a README.
+
+## Setup
+
+`lum setup` is for what lum only partly owns: zsh and macOS settings. It has the same commands, and `lum setup list` says how much of each is lum's:
 
 | Name | Ownership | What it does | Runs on |
 | --- | --- | --- | --- |
-| `homebrew` | full | makes [Homebrew](https://brew.sh) match lum's list of apps and tools, and installs Homebrew first where there is none | macOS |
-| `mise` | full | makes [mise](https://mise.jdx.dev) match lum's list of runtimes and command-line tools, such as Node, Java, Go, Rust, ripgrep, Neovim and Claude Code | Linux, macOS and Windows |
-| `mpv` | full | sets up [mpv](https://mpv.io) for video and images | Linux and macOS |
-| `tern` | full | sets up the [Tern](https://stencil.so/tern) terminal | Linux, macOS and Windows |
 | `zsh` | partial | writes lum's block in `.zprofile` and `.zshrc`: the environment for mise's tools, VS Code as the editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts | Linux and macOS |
 | `keyboard` | partial | has a key that is held down repeat, fast and after a short delay | macOS |
 | `mouse` | partial | sets the speeds of the mouse, and turns pointer acceleration and natural scrolling off | macOS |
 | `rosetta` | partial | installs Rosetta, which programs made for Intel Macs need | macOS on Apple Silicon |
 
-- **Full: nothing in it is yours.** An install removes whatever lum does not have, without asking and without a copy. `homebrew` and `mise` uninstall what is not on lum's list. `mpv` and `tern` delete other settings, keys, scripts, themes and plugins. What an app keeps for itself, such as history and sessions, stays.
+Every setup item is listed on every system; on one it does not support it is `unavailable`, and commands fail with the reason.
+
 - **Partial: lum leaves the rest alone.** In zsh's files only what is between `# >>> lum >>>` and `# <<< lum <<<` is lum's, and what you have after the block can change what it sets.
 
 ```sh
-lum dotfiles install mise --dry-run   # what would be installed and uninstalled
-lum dotfiles install mise             # safe to repeat
-lum dotfiles update mise              # takes every tool on the list to its newest version too
+lum setup install zsh
+lum setup update                   # updates everything lum has set up
+lum setup update zsh               # updates what is named
+lum setup status zsh
+lum setup uninstall zsh
 ```
 
-`update` always takes a name here, since it removes things just as an install does.
-
-- **mpv** (Linux and macOS) gets uosc and thumbfast for video, SponsorBlock for YouTube, and for images an image mode with nsxiv's keys and a thumbnail gallery. Open an image and the folder's images are in the playlist: `n` and `p` go through them and `Enter` opens the gallery. Videos keep mpv's and uosc's keys. Image mode needs mpv 0.40 or newer, the gallery ffmpeg and SponsorBlock Python 3. The scripts come from GitHub at their newest commits, so another install updates them. See `src/dotfiles/mpv/README.md`.
-- **Tern** (Linux, macOS and Windows) gets the GitHub Light Colorblind theme, four small plugins and the DMCA Sans Serif font, with most of what Tern adds to a plain terminal turned off. Install it in a Tern window, and every open one takes the settings over. A newly installed font shows after `tern restart`, which keeps your programs running. See `src/dotfiles/tern/README.md`.
-
-lum does not install the two apps; on a Mac `lum dotfiles install homebrew` does. To change a setup or a list, change `config/` in `src/homebrew/`, `src/mise/`, `src/zsh/` or the app's folder in `src/dotfiles/`, and install lum again. Each of these folders has a README.
+`install` and `uninstall` always take a name here, since they can remove things the user added; `update` without names goes through every setup item lum has set up. `lum setup list` stays offline and counts what an install would change; `lum setup status <name>` shows the details.
 
 ### A new Mac
 
 ```sh
 curl -fLo lum https://github.com/kitevi/lum/releases/latest/download/lum-macos-aarch64
 chmod +x lum
-./lum dotfiles install zsh homebrew mise   # asks for your password
+./lum setup install zsh
+./lum homebrew install   # asks for your password
+./lum mise install       # installs mise itself and lum's tools
 ```
 
 Then open a new terminal window for the rest. lum is in `~/.local/bin` by now, so you can delete the one you downloaded.
 
 ```sh
-lum dotfiles install keyboard mouse rosetta mpv tern
+lum setup install keyboard mouse rosetta
+lum config install mpv tern
 ```
 
 Log out and back in for the keyboard and the mouse.
@@ -293,28 +329,9 @@ Play a random station, never the one already playing:
 lum radio random
 ```
 
-Radio plays through `ffplay`, which comes with ffmpeg and has to be on your `PATH`.
+Radio plays through `ffplay`, which comes with ffmpeg and has to be on your `PATH`; `lum mise install` installs ffmpeg.
 
 While a station plays, a system tray icon offers a Stop/Play toggle. It needs a tray host: Windows, macOS, KDE and most Linux bars have one, and stock GNOME needs the AppIndicator extension. Without one the icon is simply absent and playback is unaffected. `lum radio status` reports `playing`, `paused` or `stopped`, and `lum radio stop` ends playback and removes the icon.
-
-### Repositories
-
-Scan a directory tree (the current one by default) for Git repository status:
-
-```sh
-lum repos scan [path]
-```
-
-By default this fetches each current branch's upstream remote before reporting ahead/behind status. Use `--offline` to compare against cached remote refs only.
-
-Mirror configured repositories:
-
-```sh
-lum repos mirror init
-lum repos mirror config-path
-lum repos mirror sync
-lum repos mirror status
-```
 
 ### Git identities
 

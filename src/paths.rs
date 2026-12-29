@@ -52,21 +52,8 @@ pub(crate) fn bin_dir() -> Result<PathBuf> {
     data_dir("bin")
 }
 
-/// Folders of the tools lum keeps whole. The bin directory links into them.
-pub(crate) fn tools_dir() -> Result<PathBuf> {
-    data_dir("tools")
-}
-
 pub(crate) fn env_state_file() -> Result<PathBuf> {
     config_file("env-state.json")
-}
-
-pub(crate) fn tools_state_file() -> Result<PathBuf> {
-    config_file("tools-state.json")
-}
-
-pub(crate) fn apps_state_file() -> Result<PathBuf> {
-    config_file("apps-state.json")
 }
 
 /// The folder a variable names, unless it is unset or empty.
@@ -83,6 +70,12 @@ pub(crate) fn mise_config_dir() -> Result<PathBuf> {
         Some(dir) => Ok(dir),
         None => Ok(xdg_config_home()?.join("mise")),
     }
+}
+
+/// Homebrew's global Brewfile folder: `homebrew` in $XDG_CONFIG_HOME or ~/.config.
+/// lum passes the file explicitly, so it does not depend on Homebrew's default search.
+pub(crate) fn homebrew_config_dir() -> Result<PathBuf> {
+    Ok(xdg_config_home()?.join("homebrew"))
 }
 
 /// mpv's config folder, where mpv itself looks: $MPV_HOME, else `mpv` in $XDG_CONFIG_HOME or
@@ -111,48 +104,12 @@ pub(crate) fn zsh_config_dir() -> Result<PathBuf> {
     dir_in("ZDOTDIR").map_or_else(home_dir, Ok)
 }
 
-/// Install root for "lum apps": $LUM_APPS_DIR, else the per-user apps folder
-/// of this OS (created on demand by installs).
-pub(crate) fn apps_dir() -> Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("LUM_APPS_DIR")
-        && !dir.is_empty()
-    {
-        return Ok(PathBuf::from(dir));
-    }
-    match std::env::consts::OS {
-        "macos" => Ok(home_dir()?.join("Applications").join("lum")),
-        "windows" => Ok(base_dirs()?.data_local_dir().join("Programs").join("lum")),
-        _ => data_dir("apps"),
-    }
-}
-
-/// Directories scanned for foreign (unmanaged) copies of a managed macOS bundle.
-/// Overridable for tests via $LUM_APPS_FOREIGN_SCAN_DIRS (path list).
-pub(crate) fn foreign_scan_dirs() -> Vec<PathBuf> {
-    if let Some(dirs) = std::env::var_os("LUM_APPS_FOREIGN_SCAN_DIRS") {
-        return std::env::split_paths(&dirs).collect();
-    }
-    let mut dirs = vec![PathBuf::from("/Applications")];
-    if let Ok(home) = home_dir() {
-        dirs.push(home.join("Applications"));
-    }
-    dirs
-}
-
 pub(crate) fn git_id_config_file() -> Result<PathBuf> {
     config_file("git-identities.json")
 }
 
 pub(crate) fn git_id_data_dir() -> Result<PathBuf> {
     data_dir("git-id")
-}
-
-pub(crate) fn repos_mirror_config_file() -> Result<PathBuf> {
-    config_file("repos.json")
-}
-
-pub(crate) fn repos_mirror_watch_state_file() -> Result<PathBuf> {
-    state_dir("repos-watch-state.json")
 }
 
 pub(crate) fn log_dir() -> Result<PathBuf> {
@@ -165,11 +122,6 @@ pub(crate) fn xdg_config_home() -> Result<PathBuf> {
     xdg_home("XDG_CONFIG_HOME", ".config")
 }
 
-/// $XDG_DATA_HOME when it is absolute, else ~/.local/share.
-pub(crate) fn xdg_data_home() -> Result<PathBuf> {
-    xdg_home("XDG_DATA_HOME", ".local/share")
-}
-
 fn xdg_home(variable: &str, fallback: &str) -> Result<PathBuf> {
     match std::env::var_os(variable).map(PathBuf::from) {
         Some(dir) if dir.is_absolute() => Ok(dir),
@@ -177,22 +129,12 @@ fn xdg_home(variable: &str, fallback: &str) -> Result<PathBuf> {
     }
 }
 
-/// The roaming application data folder: %APPDATA% on Windows.
-pub(crate) fn roaming_app_data() -> Result<PathBuf> {
-    Ok(base_dirs()?.config_dir().to_path_buf())
-}
-
 fn base_dirs() -> Result<BaseDirs> {
     BaseDirs::new().context("failed to determine platform directories")
 }
 
-/// The ROMs folder in the home folder. `lum backup create roms` backs it up, and lum
-/// points app saves at it where they would otherwise land elsewhere.
+/// The ROMs folder in the home folder. `lum backup create roms` backs it up.
 pub(crate) const ROMS_FOLDER: &str = "ROMs";
-
-pub(crate) fn roms_dir() -> Result<PathBuf> {
-    home_path(ROMS_FOLDER)
-}
 
 /// Resolve home directory or bail.
 pub(crate) fn home_dir() -> Result<PathBuf> {

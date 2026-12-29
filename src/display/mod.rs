@@ -38,6 +38,11 @@ pub(crate) fn off_lines() -> Option<Vec<String>> {
 }
 
 #[cfg(not(target_os = "macos"))]
+pub(crate) fn off_lines() -> Option<Vec<String>> {
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
 fn unsupported() -> Result<()> {
     anyhow::bail!("lum display is only supported on macOS")
 }

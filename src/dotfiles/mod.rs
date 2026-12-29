@@ -2,23 +2,35 @@
 
 pub(crate) mod catalog;
 mod folder;
+mod font;
 mod mpv;
 pub(crate) mod part;
+mod plugins;
 mod repository;
 mod tern;
 
-use std::{collections::BTreeSet, fs, path::PathBuf};
+use std::{
+    cell::Cell,
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use rayon::prelude::*;
 
-use crate::{
-    fonts,
-    items::{DELETE, INSTALL, Item, NOT_INSTALLED, Run, State, UPDATE, field},
+use crate::items::{
+    DELETE, INSTALL, Intent, Item, NOT_INSTALLED, Plan, Run, State, StepDone, UPDATE, field,
 };
 use catalog::App;
 use folder::Folder;
 use part::{Files, Part, Wanted};
+
+/// Install Tern's font with Fontist, through mise.
+pub fn install_font() -> Result<()> {
+    tern::DMCA_SANS_SERIF.install()
+}
 
 impl Item for App {
     fn name(&self) -> &'static str {
@@ -33,20 +45,37 @@ impl Item for App {
         self.description
     }
 
+    fn platform_unavailable(&self) -> Option<String> {
+        self.unsupported_platform()
+    }
+
     fn state(&self) -> Result<State> {
+        if let Some(reason) = self
+            .unsupported_platform()
+            .or_else(|| self.missing_target())
+        {
+            return Ok(State::Unavailable(reason));
+        }
         Setup::read(self, false)?.state()
     }
 
     fn status(&self) -> Result<()> {
+        if let Some(reason) = self
+            .unsupported_platform()
+            .or_else(|| self.missing_target())
+        {
+            field("State:", State::Unavailable(reason));
+            return Ok(());
+        }
         let setup = Setup::read(self, true)?;
         let state = setup.state()?;
         field("State:", &state);
         field("Config folder:", setup.folder.path.display());
         for (program, _) in self.programs {
-            let path = which::which(program);
+            let path = find_program(program);
             field(
                 &format!("{program}:"),
-                path.map_or_else(|_| "not found".into(), |path| path.display().to_string()),
+                path.map_or_else(|| "not found".into(), |path| path.display().to_string()),
             );
         }
         for (part, there, wanted) in &setup.parts {
@@ -55,16 +84,19 @@ impl Item for App {
                 println!("  {change}");
             }
         }
+        for (plugin, standing) in &setup.plugins.plugins {
+            field(&format!("{}:", plugin.id), standing.describe());
+        }
         if let Some(font) = &self.font {
-            field(&format!("{}:", font.name), font.state()?);
+            field(&format!("{}:", font.name), font.status());
         }
         let extras = setup.extras();
         if !extras.is_empty() {
-            field("To delete:", list(&extras));
+            field("To delete:", list(extras.iter().map(|extra| &extra.path)));
         }
         if state != State::Installed {
             println!(
-                "Run `lum dotfiles install {}` to put lum's setup in place.",
+                "Run `lum config install {}` to put lum's configuration in place.",
                 self.name
             );
         }
@@ -72,18 +104,33 @@ impl Item for App {
     }
 
     /// Have the config folder hold lum's configuration and no other.
-    fn install(&self, run: &mut Run) -> Result<()> {
+    fn plan(&'static self, _intent: Intent, _force: bool) -> Result<Plan> {
+        if let Some(reason) = self
+            .unsupported_platform()
+            .or_else(|| self.missing_target())
+        {
+            bail!(reason);
+        }
         let setup = Setup::read(self, true)?;
         let extras = setup.extras();
-        let Setup { folder, parts, .. } = setup;
+        let Setup {
+            folder,
+            parts,
+            plugins: plugin_state,
+            ..
+        } = setup;
         // Before anything changes, so that a download that fails changes nothing.
         let parts = parts
             .into_iter()
             .map(|(part, there, wanted)| Ok((part, there, wanted?)))
             .collect::<Result<Vec<_>>>()?;
 
-        for path in extras {
-            run.step(DELETE, path.display(), || folder.delete(&path))?;
+        let mut plan = Plan::new();
+        for extra in extras {
+            let folder = folder.clone();
+            plan.step(DELETE, extra.path.display().to_string(), move |_| {
+                plugins::execute_extra(&folder, &extra)
+            });
         }
         for (part, there, wanted) in &parts {
             let differing = wanted.differing(there);
@@ -93,69 +140,127 @@ impl Item for App {
             let verb = if there.is_empty() { INSTALL } else { UPDATE };
             let commit = wanted.commit.as_ref();
             let commit = commit.map_or_else(String::new, |commit| format!(" ({commit})"));
-            run.step(verb, format!("{}{commit}", part.name), || {
-                differing
+            let details = part
+                .changes(there)
+                .into_iter()
+                .map(|change| format!("    {change}"))
+                .collect();
+            let writes: Vec<(PathBuf, Vec<u8>)> = differing
+                .iter()
+                .map(|(path, contents)| (path.clone(), contents.clone()))
+                .collect();
+            let folder = folder.clone();
+            plan.step_details(verb, format!("{}{commit}", part.name), details, move |_| {
+                writes
                     .iter()
                     .try_for_each(|(path, contents)| folder.write(path, contents))
-            })?;
-            if run.dry_run {
-                for change in part.changes(there) {
-                    println!("    {change}");
-                }
-            }
+            });
+        }
+        for (plugin, standing) in &plugin_state.plugins {
+            let (verb, differing) = match standing {
+                plugins::Standing::Installed => continue,
+                plugins::Standing::Outdated(files) => (UPDATE, files.as_slice()),
+                plugins::Standing::NotInstalled => (INSTALL, &[][..]),
+            };
+            let details = differing
+                .iter()
+                .map(|path| format!("    {}", path.display()))
+                .collect();
+            let plugin = *plugin;
+            plan.step_details(verb, plugin.id, details, move |_| plugins::install(plugin));
         }
 
-        let mut restart = self.reload(&folder, run)?;
         // Last, since the download can take minutes, and the app may save its settings meanwhile.
-        if let Some(font) = &self.font
-            && !fonts::installed(font)?
+        let font_installed = Rc::new(Cell::new(false));
+        if let Some(font) = self.font
+            && !font.installed()
         {
-            match run.step(INSTALL, font.name, || fonts::install(font)) {
-                Ok(()) => restart = true,
+            let installed = Rc::clone(&font_installed);
+            plan.step_soft(INSTALL, font.name, move |run| match font.install() {
+                Ok(()) => {
+                    installed.set(true);
+                    Ok(StepDone::Done)
+                }
                 // The configuration names others after it, so a failed download stops nothing.
-                Err(error) => run.note(format!(
-                    "{} did not install, so another font takes its place: {error:#}",
-                    font.name
-                )),
-            }
-        }
-        if restart {
-            self.note_restart(run);
+                Err(error) => {
+                    run.soft_failure(format!(
+                        "{} did not install, so another font takes its place: {error:#}",
+                        font.name
+                    ));
+                    Ok(StepDone::Skipped)
+                }
+            });
         }
         for (program, note) in self.programs {
-            if which::which(program).is_err() {
-                run.note(format!("{program} is not on PATH; {note}"));
+            if find_program(program).is_none() {
+                plan.note(format!("{program} is not on PATH; {note}"));
             }
         }
-        Ok(())
+        let folder = folder.clone();
+        plan.after(move |run| {
+            let mut restart = self.reload(&folder, run)?;
+            if font_installed.get() {
+                restart = true;
+            }
+            if restart {
+                self.note_restart(run);
+            }
+            Ok(())
+        });
+        Ok(plan)
     }
 
     /// Delete the configuration, whoever wrote it, for the app's defaults.
     fn uninstall(&self, run: &mut Run) -> Result<()> {
+        if let Some(reason) = self.unsupported_platform() {
+            bail!(reason);
+        }
         let folder = Folder::read(self)?;
         let extras = folder.extras(&BTreeSet::new());
-        ensure!(!extras.is_empty(), NOT_INSTALLED);
+        let plugin_entries = plugins::uninstall_entries(self, &folder)?;
+        ensure!(
+            !extras.is_empty() || !plugin_entries.is_empty(),
+            NOT_INSTALLED
+        );
         for path in &extras {
             run.step(DELETE, path.display(), || folder.delete(path))?;
         }
+        for extra in &plugin_entries {
+            run.step(DELETE, extra.path.display(), || {
+                plugins::execute_extra(&folder, extra)
+            })?;
+        }
         if !run.dry_run {
             // Refused while something is left in there, which is what lum wants.
+            let _ = fs::remove_dir(folder.path.join("plugins"));
             let _ = fs::remove_dir(&folder.path);
         }
         if self.reload(&folder, run)? {
             self.note_restart(run);
         }
-        if let Some(font) = &self.font {
-            run.note(format!(
-                "The font stays; `lum packages uninstall {}` removes it.",
-                font.name
-            ));
+        if let Some(font) = &self.font
+            && font.installed()
+        {
+            run.note("The font stays.");
         }
         Ok(())
     }
 }
 
 impl App {
+    /// Why its configuration cannot be installed here, if the app itself is not on `PATH`.
+    fn missing_target(&self) -> Option<String> {
+        if find_program(self.target).is_some() {
+            return None;
+        }
+        let note = self
+            .programs
+            .iter()
+            .find(|(program, _)| *program == self.target)
+            .map_or("install it and try again.", |(_, note)| *note);
+        Some(format!("{} is not on PATH; {note}", self.target))
+    }
+
     /// Have an app that is running take over what is in its folder, and say whether it needs a
     /// restart for that. Also when nothing changed, since what is running may be older than that.
     fn reload(&self, folder: &Folder, run: &mut Run) -> Result<bool> {
@@ -183,6 +288,7 @@ struct Setup<'a> {
     /// Each part with its files that are there, and with what it should be unless that could not
     /// be fetched.
     parts: Vec<(&'static Part, Files, Result<Wanted>)>,
+    plugins: plugins::State,
 }
 
 impl<'a> Setup<'a> {
@@ -202,15 +308,25 @@ impl<'a> Setup<'a> {
                 (part, folder.files(part), wanted)
             })
             .collect();
-        Ok(Self { app, folder, parts })
+        let plugins = plugins::read(app, &folder)?;
+        Ok(Self {
+            app,
+            folder,
+            parts,
+            plugins,
+        })
     }
 
     fn state(&self) -> Result<State> {
-        let (file, text) = self.app.mark;
-        let file = fs::read_to_string(self.folder.path.join(file));
+        let marked = std::iter::once(self.app.mark)
+            .chain(self.app.old_marks.iter().copied())
+            .any(|(file, text)| {
+                fs::read_to_string(self.folder.path.join(file))
+                    .is_ok_and(|there| there.contains(text))
+            });
         Ok(if self.folder.is_empty() {
             State::NotInstalled
-        } else if !file.is_ok_and(|there| there.contains(text)) {
+        } else if !marked {
             State::Unmanaged
         } else if self.differs()? {
             State::Outdated
@@ -221,7 +337,7 @@ impl<'a> Setup<'a> {
 
     /// What of the configuration belongs to no part. Whatever is in the place of a part that could
     /// not be fetched may belong to it.
-    fn extras(&self) -> Vec<PathBuf> {
+    fn extras(&self) -> Vec<plugins::Extra> {
         let mut parts = BTreeSet::new();
         for (_, there, wanted) in &self.parts {
             match wanted {
@@ -229,17 +345,41 @@ impl<'a> Setup<'a> {
                 Err(_) => parts.extend(there.keys().cloned()),
             }
         }
-        self.folder.extras(&parts)
+        let mut extras: Vec<_> = self
+            .folder
+            .extras(&parts)
+            .into_iter()
+            .map(|path| plugins::Extra {
+                path,
+                action: plugins::Action::Direct,
+            })
+            .collect();
+        extras.extend(self.plugins.extras.iter().cloned());
+        extras.sort_by(|one, other| one.path.cmp(&other.path));
+        extras
     }
 
     /// Whether an install would change something, as far as lum knows.
     fn differs(&self) -> Result<bool> {
-        let parts_differ = self.parts.iter().any(|(_, there, wanted)| match wanted {
+        let parts_differ = self.parts.iter().any(|(part, there, wanted)| match wanted {
             Ok(wanted) => !wanted.differing(there).is_empty(),
-            Err(_) => there.is_empty(),
+            // Without the network, each path the part maps must at least be there.
+            Err(_) => part.paths().iter().any(|path| {
+                let path = Path::new(path);
+                !there.keys().any(|file| file.starts_with(path))
+            }),
         });
-        let has_font = self.app.font.as_ref().map_or(Ok(true), fonts::installed)?;
-        Ok(parts_differ || !self.extras().is_empty() || !has_font)
+        let has_font = self.app.font.as_ref().is_none_or(|font| font.installed());
+        Ok(parts_differ || !self.extras().is_empty() || self.plugins.differs() || !has_font)
+    }
+}
+
+/// A program lum needs, where it may be: PATH, Homebrew, or mise's installer folder.
+fn find_program(name: &str) -> Option<std::path::PathBuf> {
+    if name == "mise" {
+        crate::mise::program()
+    } else {
+        crate::homebrew::program(name)
     }
 }
 

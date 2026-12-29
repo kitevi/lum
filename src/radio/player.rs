@@ -14,7 +14,7 @@ use super::playback::Playback;
 
 pub(super) struct ExternalPlayer;
 
-/// ffplay from `PATH`; lum never downloads it (ADR-0036).
+/// ffplay from `PATH`; lum never downloads it.
 pub(super) fn find_ffplay() -> Result<PathBuf> {
     which::which("ffplay")
         .context("ffplay not found on PATH; install ffmpeg, which includes it, to play radio")
@@ -107,7 +107,7 @@ impl ExternalPlayer {
 
 /// ffplay command for a station stream. Adds transparent reconnect behavior so
 /// dropped or stalled connections heal in-process without leaving silence, and a
-/// startup cushion (see ADR-0020): `-infbuf` lifts ffplay's ~1s input queue cap
+/// startup cushion: `-infbuf` lifts ffplay's ~1s input queue cap
 /// and the initial `adelay` lets that queue fill while silence plays, so servers
 /// that send at exactly realtime can jitter without gaps.
 pub(super) fn ffplay_command(ffplay: impl AsRef<std::ffi::OsStr>, url: &str) -> Command {

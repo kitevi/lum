@@ -2,8 +2,6 @@
 //! lum's config files hold. Each returns every name and the shell filters
 //! them by what was typed; a config that cannot be read completes nothing.
 
-use std::collections::BTreeSet;
-
 use usage_rs::complete::{Candidate, CompleteCtx};
 
 use crate::items::Group;
@@ -17,12 +15,16 @@ pub(super) fn stations<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
         .collect()
 }
 
-pub(super) fn packages<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    items(Group::Packages)
+pub(super) fn config<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
+    items(Group::Config)
 }
 
-pub(super) fn dotfiles<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    items(Group::Dotfiles)
+pub(super) fn setup<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
+    items(Group::Setup)
+}
+
+pub(super) fn vscode<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
+    items(Group::Vscode)
 }
 
 fn items(group: Group) -> Candidates {
@@ -45,15 +47,4 @@ pub(super) fn identities<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
         .into_iter()
         .map(|identity| Candidate::described(identity.name, identity.email))
         .collect()
-}
-
-pub(super) fn mirror_tags<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    use crate::repos::mirror::config;
-    let tags: BTreeSet<String> = config::config_path()
-        .and_then(|path| config::load(&path))
-        .unwrap_or_default()
-        .into_iter()
-        .flat_map(|repo| repo.tags)
-        .collect();
-    tags.into_iter().map(Candidate::new).collect()
 }

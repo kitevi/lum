@@ -1,18 +1,38 @@
-//! `lum dotfiles install homebrew`, with a stand-in for `brew`.
-#![cfg(target_os = "macos")]
+//! `lum homebrew`, with a stand-in for `brew`.
+#![cfg(unix)]
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 mod common;
 
 use common::Home;
 use predicates::str::contains;
 
-/// `brew`, for which `bundle` fails without lum's list.
+const BREWFILE: &str = include_str!("../src/homebrew/config/Brewfile");
+
+/// `brew`, for which `bundle` fails without lum's list. Markers name what is missing, extra or
+/// outdated.
 const BREW: &str = r#"for list; do :; done
-[ "$1" != bundle ] || cmp "$list" "$HOME/list" || exit 1"#;
+if [ "$1" = bundle ]; then
+  if [ -s "$list" ]; then cmp "$list" "$HOME/list" || exit 1; fi
+  case "$2" in
+    check)
+      case "$*" in
+        *--no-upgrade*) [ ! -e "$HOME/missing" ] || exit 1 ;;
+        *) { [ ! -e "$HOME/missing" ] && [ ! -e "$HOME/outdated" ]; } || exit 1 ;;
+      esac ;;
+    cleanup)
+      case "$*" in
+        *--force*) rm -f "$HOME/extra" ;;
+        *) [ ! -e "$HOME/extra" ] || exit 1 ;;
+      esac ;;
+    install) rm -f "$HOME/missing" "$HOME/outdated" ;;
+  esac
+fi"#;
 
 fn home() -> Home {
     let home = Home::new();
-    home.put("list", include_str!("../src/homebrew/config/Brewfile"));
+    home.put("list", BREWFILE);
+    home.put(".config/homebrew/Brewfile", BREWFILE);
     home
 }
 
@@ -24,6 +44,12 @@ fn calls(home: &Home) -> Vec<String> {
         .collect()
 }
 
+fn state(home: &Home) -> String {
+    let output = home.lum(&["homebrew", "status"]).success();
+    let text = String::from_utf8(output.get_output().stdout.clone()).unwrap();
+    text.lines().next().unwrap_or_default().to_owned()
+}
+
 const INSTALL: [&str; 3] = [
     "brew analytics off",
     "brew bundle install --no-upgrade",
@@ -31,59 +57,142 @@ const INSTALL: [&str; 3] = [
 ];
 
 #[test]
+fn list_and_config_show_the_brewfile_read_only() {
+    let home = Home::new();
+    home.lum(&["homebrew", "config"]).success().stdout(BREWFILE);
+    let list = home.lum(&["homebrew", "list"]).success();
+    let list = String::from_utf8(list.get_output().stdout.clone()).unwrap();
+    assert!(list.starts_with("KIND     NAME\n"), "{list}");
+    assert!(BREWFILE.contains("brew \"mpv\" if OS.mac?"));
+    assert!(list.contains("formula  mpv\n"), "{list}");
+    for cask in ["appcleaner", "mgba-app", "snes9x", "stencil-tern"] {
+        assert!(list.contains(&format!("cask     {cask}\n")), "{list}");
+    }
+    assert!(!home.path(".config").exists());
+    assert!(home.calls().is_empty());
+}
+
+#[test]
 fn what_is_missing_is_installed_and_what_is_not_on_the_list_is_uninstalled() {
     let home = home();
+    home.put("missing", "");
+    home.put("extra", "");
     home.program("bin/brew", BREW);
-    home.lum(&["dotfiles", "install", "homebrew"]).success();
-    assert_eq!(calls(&home), INSTALL);
+    home.lum(&["homebrew", "install"]).success();
+    assert_eq!(
+        calls(&home),
+        [
+            "brew bundle check --verbose --no-upgrade",
+            "brew bundle cleanup --formula --cask --tap",
+            INSTALL[0],
+            INSTALL[1],
+            INSTALL[2],
+        ]
+    );
+}
+
+#[test]
+fn a_second_install_says_it_is_up_to_date() {
+    let home = home();
+    home.program("bin/brew", BREW);
+    home.lum(&["homebrew", "install"])
+        .success()
+        .stdout("• homebrew: up to date\n");
+    assert_eq!(
+        calls(&home),
+        [
+            "brew bundle check --verbose --no-upgrade",
+            "brew bundle cleanup --formula --cask --tap",
+        ]
+    );
 }
 
 #[test]
 fn an_update_upgrades_too() {
     let home = home();
+    home.put("outdated", "");
     home.program("bin/brew", BREW);
-    home.lum(&["dotfiles", "update", "homebrew"]).success();
+    home.lum(&["homebrew", "update"]).success();
     let update = [
         "brew bundle check --no-upgrade",
-        INSTALL[0],
+        "brew bundle cleanup --formula --cask --tap",
+        "brew bundle check --verbose",
+        "brew bundle cleanup --formula --cask --tap",
+        "brew analytics off",
         "brew bundle install --upgrade",
-        INSTALL[2],
     ];
     assert_eq!(calls(&home), update);
 }
 
 #[test]
-fn list_tells_whether_all_of_the_list_is_there() {
-    let home = home();
-    let is = |state: &str| {
-        let line = home.listed("dotfiles", "homebrew");
-        assert!(
-            line.starts_with(&format!("homebrew list {state} full ")),
-            "{line}"
-        );
-    };
-    is("not installed");
+fn status_tells_whether_it_is_lums_and_complete() {
+    let home = Home::new();
+    assert!(state(&home).contains("not installed"));
+    home.put("list", BREWFILE);
     home.program("bin/brew", BREW);
-    is("installed");
-    home.program("bin/brew", "exit 1");
-    is("outdated");
+    assert!(state(&home).contains("not installed"));
+    home.put(".config/homebrew/Brewfile", BREWFILE);
+    assert!(state(&home).contains("installed"));
+    home.put("missing", "");
+    assert!(state(&home).contains("outdated"));
+    std::fs::remove_file(home.path("missing")).unwrap();
+    assert!(state(&home).contains("installed"));
+    home.put("extra", "");
+    assert!(state(&home).contains("outdated"));
+    std::fs::remove_file(home.path("extra")).unwrap();
+    assert!(state(&home).contains("installed"));
+    std::fs::remove_file(home.path(".config/homebrew/Brewfile")).unwrap();
+    home.put(".config/homebrew/mine", "mine");
+    assert!(state(&home).contains("unmanaged"));
+}
+
+#[test]
+fn config_folder_is_lums() {
+    let home = Home::new();
+    home.put("list", BREWFILE);
+    home.program("bin/brew", BREW);
+    home.put(".config/homebrew/mine", "mine");
+    home.calls();
+    home.lum(&["homebrew", "install"]).success();
+    assert_eq!(home.read(".config/homebrew/Brewfile"), BREWFILE);
+    assert!(!home.path(".config/homebrew/mine").exists());
+    assert_eq!(
+        calls(&home),
+        [
+            "brew bundle check --verbose --no-upgrade",
+            "brew bundle cleanup --formula --cask --tap",
+        ]
+    );
+    assert!(state(&home).contains("installed"));
 }
 
 #[test]
 fn nothing_is_uninstalled_when_an_install_fails() {
     let home = home();
-    home.program("bin/brew", "[ \"$2\" != install ]");
-    home.lum(&["dotfiles", "install", "homebrew"])
+    home.put("missing", "");
+    home.program(
+        "bin/brew",
+        &format!("{BREW}\n[ \"$2\" != install ] || exit 1"),
+    );
+    home.lum(&["homebrew", "install"])
         .code(1)
         .stderr(contains("brew bundle install failed"));
-    assert_eq!(calls(&home), INSTALL[..2]);
+    assert_eq!(
+        calls(&home),
+        [
+            "brew bundle check --verbose --no-upgrade",
+            "brew bundle cleanup --formula --cask --tap",
+            "brew analytics off",
+            "brew bundle install --no-upgrade",
+        ]
+    );
 }
 
 #[test]
 fn homebrew_itself_is_installed_first() {
     let home = home();
     home.program("bin/curl", "exit 1");
-    home.lum(&["dotfiles", "install", "homebrew"])
+    home.lum(&["homebrew", "install"])
         .code(1)
         .stderr(contains("Homebrew's installer failed"));
 
@@ -94,24 +203,29 @@ fn homebrew_itself_is_installed_first() {
     home.put("installer", installer);
     home.program("bin/curl", "cat \"$HOME/installer\"");
     home.calls();
-    home.lum(&["dotfiles", "install", "homebrew"]).success();
+    home.lum(&["homebrew", "install"]).success();
     assert_eq!(calls(&home)[1..], INSTALL);
 }
 
 #[test]
 fn a_dry_run_only_says_what_would_be_done() {
     let home = home();
-    home.lum(&["dotfiles", "install", "homebrew", "--dry-run"])
+    home.lum(&["homebrew", "install", "--dry-run"])
         .success()
         .stdout("• homebrew: would install Homebrew, and then all of lum's list\n");
 
-    // Where there is something to do `brew` exits with 1, and check says so on stderr.
-    let says = r#"[ "$2" = cleanup ] || exec >&2
-echo "$2, without an update: $HOMEBREW_NO_AUTO_UPDATE"
-echo "Run \`brew bundle $2 --force\` to do it."
-exit 1"#;
-    home.program("bin/brew", &format!("{BREW}\n{says}"));
-    home.lum(&["dotfiles", "install", "homebrew", "--dry-run"])
+    // Where there is something to do `brew` exits with 1, and says so.
+    let says = r#"for list; do :; done
+[ "$1" != bundle ] || cmp "$list" "$HOME/list" || exit 1
+case "$2" in
+  check|cleanup)
+    [ "$2" = cleanup ] || exec >&2
+    echo "$2, without an update: $HOMEBREW_NO_AUTO_UPDATE"
+    echo "Run \`brew bundle $2 --force\` to do it."
+    exit 1 ;;
+esac"#;
+    home.program("bin/brew", says);
+    home.lum(&["homebrew", "install", "--dry-run"])
         .success()
         .stdout("check, without an update: 1\ncleanup, without an update: 1\n");
     assert_eq!(
@@ -121,4 +235,26 @@ exit 1"#;
             "brew bundle cleanup --formula --cask --tap",
         ]
     );
+}
+
+#[test]
+fn an_uninstall_takes_the_list_and_all_that_was_on_it() {
+    let home = home();
+    home.program("bin/brew", BREW);
+    home.lum(&["homebrew", "uninstall", "--dry-run"])
+        .success()
+        .stdout(contains("would delete"));
+    assert!(home.path(".config/homebrew/Brewfile").exists());
+    assert_eq!(calls(&home), ["brew bundle cleanup --formula --cask"]);
+
+    home.lum(&["homebrew", "uninstall"]).success();
+    assert!(!home.path(".config/homebrew").exists());
+    assert_eq!(
+        calls(&home),
+        ["brew bundle cleanup --formula --cask --force"]
+    );
+
+    home.lum(&["homebrew", "uninstall"])
+        .code(1)
+        .stderr(contains("homebrew: lum has not installed it"));
 }

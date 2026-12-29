@@ -1,23 +1,41 @@
-//! What lum installs and sets up, each thing by its name, and the commands for all of it:
-//! `lum packages` and `lum dotfiles`. See `README.md` and ADR-0053.
+//! What lum gives VS Code, configures and sets up, each thing by its name, and the commands for
+//! all of it: `lum vscode`, `lum config` and `lum setup`. See `README.md`.
 
-use std::{
-    fmt::{self, Display},
-    path::Path,
-    slice,
-};
+use std::fmt::{self, Display};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use rayon::prelude::*;
 
 use crate::{
-    apps,
-    cli::{self, DotfilesCommand, PackagesCommand},
-    dotfiles, fonts, homebrew, macos, mise, tools, vscode, zsh,
+    cli::{self, ConfigCommand, HomebrewCommand, MiseCommand, SetupCommand, VscodeCommand},
+    dotfiles, homebrew, macos, mise, vscode, zsh,
 };
 
+/// Whether lum owns all of something or only a marked part of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ownership {
+    Full,
+    Partial,
+}
+
+impl Ownership {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Partial => "partial",
+        }
+    }
+}
+
+/// Whether a plan installs missing things or only updates what is already there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Intent {
+    Install,
+    Update,
+}
+
 /// Something lum installs or sets up.
-pub(crate) trait Item: Sync {
+pub(crate) trait Item: Sync + 'static {
     /// Its name in every command.
     fn name(&self) -> &'static str;
 
@@ -26,10 +44,20 @@ pub(crate) trait Item: Sync {
 
     fn description(&self) -> &'static str;
 
-    /// Whether the user has a part in it, which lum leaves alone. What is not shared is all lum's:
-    /// an install also replaces, deletes or uninstalls whatever lum did not put there.
-    fn is_shared(&self) -> bool {
-        false
+    /// Whether lum owns all of it or only a part. What is not shared is all lum's: an install
+    /// also replaces, deletes or uninstalls whatever lum did not put there.
+    fn ownership(&self) -> Ownership {
+        Ownership::Full
+    }
+
+    /// Why it cannot run on this platform, if it cannot.
+    fn platform_unavailable(&self) -> Option<String> {
+        None
+    }
+
+    /// Why lum refuses to uninstall it, if it does.
+    fn uninstall_refusal(&self) -> Option<&'static str> {
+        None
     }
 
     /// How it stands, as far as the machine alone tells. `list` does without the network.
@@ -40,9 +68,11 @@ pub(crate) trait Item: Sync {
         Ok(None)
     }
 
-    /// Print how it stands and what more there is to know. By default that is what an install
-    /// would change.
-    fn status(&self) -> Result<()> {
+    /// What an install or update would do, without changing anything.
+    fn plan(&'static self, intent: Intent, force: bool) -> Result<Plan>;
+
+    /// Print how it stands and what an install would change. By default that is the plan.
+    fn status(&'static self) -> Result<()> {
         let state = self.state()?;
         field("State:", &state);
         if matches!(state, State::Unavailable(_)) {
@@ -53,12 +83,17 @@ pub(crate) trait Item: Sync {
             dry_run: true,
             ..Run::default()
         };
-        let done = self.install(&mut run);
+        let done = self
+            .plan(Intent::Install, false)
+            .and_then(|plan| run.apply(plan));
         run.end(done)
     }
 
     /// Install it, or bring what is there up to date.
-    fn install(&self, run: &mut Run) -> Result<()>;
+    fn install(&'static self, run: &mut Run) -> Result<()> {
+        let plan = self.plan(Intent::Install, run.force)?;
+        run.apply(plan)
+    }
 
     fn uninstall(&self, run: &mut Run) -> Result<()>;
 }
@@ -67,10 +102,8 @@ pub(crate) trait Item: Sync {
 #[derive(PartialEq)]
 pub(crate) enum State {
     Installed,
-    /// lum installed it, and an update would change something.
+    /// lum installed it, and an install would change something locally.
     Outdated,
-    /// lum installed it, and it is gone.
-    Missing,
     /// It is there, and lum did not install it.
     Unmanaged,
     NotInstalled,
@@ -83,7 +116,6 @@ impl State {
         match self {
             Self::Installed => "installed",
             Self::Outdated => "outdated",
-            Self::Missing => "missing",
             Self::Unmanaged => "unmanaged",
             Self::NotInstalled => "not installed",
             Self::Unavailable(_) => "unavailable",
@@ -92,7 +124,7 @@ impl State {
 
     /// Whether lum installed it, which makes it lum's to update.
     pub fn is_lums(&self) -> bool {
-        matches!(self, Self::Installed | Self::Outdated | Self::Missing)
+        matches!(self, Self::Installed | Self::Outdated)
     }
 }
 
@@ -117,6 +149,157 @@ pub(crate) const SET: Verb = ("set", "set");
 pub(crate) const DELETE: Verb = ("delete", "deleted");
 pub(crate) const UNINSTALL: Verb = ("uninstall", "uninstalled");
 
+/// Whether a step changed anything.
+#[derive(PartialEq, Eq)]
+pub(crate) enum StepDone {
+    Done,
+    Skipped,
+}
+
+type RunFn = Box<dyn for<'a> FnOnce(&'a mut Run) -> Result<()>>;
+type StepFn = Box<dyn for<'a> FnOnce(&'a mut Run) -> Result<StepDone>>;
+
+/// One thing a plan will do.
+pub(crate) struct Step {
+    verb: Verb,
+    what: String,
+    /// Lines printed under the step in a dry run.
+    details: Vec<String>,
+    /// Manager steps print their own output and no lum line.
+    quiet: bool,
+    /// What to print in a dry run instead of the lum line. Manager steps use this to run their
+    /// own dry run.
+    preview: Option<RunFn>,
+    /// What to say when this step ran and changed something.
+    follow_up: Option<&'static str>,
+    act: StepFn,
+}
+
+/// What one item will do, and what it says about it.
+#[derive(Default)]
+pub(crate) struct Plan {
+    steps: Vec<Step>,
+    notes: Vec<String>,
+    follow_ups: Vec<&'static str>,
+    after: Option<RunFn>,
+}
+
+impl Plan {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a step that always succeeds when run.
+    pub fn step<F>(&mut self, verb: Verb, what: impl Into<String>, act: F)
+    where
+        F: for<'a> FnOnce(&'a mut Run) -> Result<()> + 'static,
+    {
+        self.steps.push(Step {
+            verb,
+            what: what.into(),
+            details: Vec::new(),
+            quiet: false,
+            preview: None,
+            follow_up: None,
+            act: Box::new(move |run| {
+                act(run)?;
+                Ok(StepDone::Done)
+            }),
+        });
+    }
+
+    /// Add a step that says what to do after it ran.
+    pub fn step_follow_up<F>(
+        &mut self,
+        verb: Verb,
+        what: impl Into<String>,
+        follow_up: &'static str,
+        act: F,
+    ) where
+        F: FnOnce(&mut Run) -> Result<()> + 'static,
+    {
+        self.step(verb, what, act);
+        if let Some(step) = self.steps.last_mut() {
+            step.follow_up = Some(follow_up);
+        }
+    }
+
+    /// Add a step with lines shown in a dry run.
+    pub fn step_details<F>(
+        &mut self,
+        verb: Verb,
+        what: impl Into<String>,
+        details: Vec<String>,
+        act: F,
+    ) where
+        F: for<'a> FnOnce(&'a mut Run) -> Result<()> + 'static,
+    {
+        self.step(verb, what, act);
+        if let Some(step) = self.steps.last_mut() {
+            step.details = details;
+        }
+    }
+
+    /// Add a step that can say it did nothing, such as a best-effort font.
+    pub fn step_soft<F>(&mut self, verb: Verb, what: impl Into<String>, act: F)
+    where
+        F: for<'a> FnOnce(&'a mut Run) -> Result<StepDone> + 'static,
+    {
+        self.steps.push(Step {
+            verb,
+            what: what.into(),
+            details: Vec::new(),
+            quiet: false,
+            preview: None,
+            follow_up: None,
+            act: Box::new(act),
+        });
+    }
+
+    /// Add a step whose program prints its own output, in a dry run too.
+    pub fn quiet_step<F, P>(&mut self, preview: Option<P>, act: F)
+    where
+        F: for<'a> FnOnce(&'a mut Run) -> Result<()> + 'static,
+        P: for<'a> FnOnce(&'a mut Run) -> Result<()> + 'static,
+    {
+        self.steps.push(Step {
+            verb: ("", ""),
+            what: String::new(),
+            details: Vec::new(),
+            quiet: true,
+            preview: preview.map(|preview| Box::new(preview) as RunFn),
+            follow_up: None,
+            act: Box::new(move |run| {
+                act(run)?;
+                Ok(StepDone::Done)
+            }),
+        });
+    }
+
+    /// Something to know that is no change. It is said last.
+    pub fn note(&mut self, note: impl Into<String>) {
+        self.notes.push(note.into());
+    }
+
+    /// What is left for the user to do about what was changed.
+    pub fn follow_up(&mut self, note: &'static str) {
+        self.follow_ups.push(note);
+    }
+
+    /// Run this after all steps, whether it changed anything or not.
+    pub fn after<F>(&mut self, act: F)
+    where
+        F: for<'a> FnOnce(&'a mut Run) -> Result<()> + 'static,
+    {
+        self.after = Some(Box::new(act));
+    }
+
+    /// Whether the plan has no steps.
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+}
+
 /// What one item was asked to do, and what is said about it on the way.
 #[derive(Default)]
 pub(crate) struct Run {
@@ -125,10 +308,10 @@ pub(crate) struct Run {
     pub force: bool,
     /// Change nothing, and say what would change.
     pub dry_run: bool,
-    /// Bring what lum only has a list of to its newest versions too, which an install does not.
-    pub update: bool,
     /// Whether something was changed, or would be.
     pub changed: bool,
+    /// Whether something was tried and did not work, without failing the command.
+    pub issue: bool,
     notes: Vec<String>,
 }
 
@@ -151,32 +334,55 @@ impl Run {
         Ok(())
     }
 
-    /// Bring a program at `path` to its latest release.
-    pub fn release(
-        &mut self,
-        current: Option<&str>,
-        latest: &str,
-        path: &Path,
-        act: impl FnOnce() -> Result<()>,
-    ) -> Result<()> {
-        if !self.dry_run {
-            // It can be more than a hundred megabytes.
-            println!("\u{2022} {}: downloading {latest}", self.name);
+    /// Execute a plan. In a dry run it only says what would be done.
+    pub fn apply(&mut self, plan: Plan) -> Result<()> {
+        for step in plan.steps {
+            if self.dry_run {
+                if let Some(preview) = step.preview {
+                    preview(self)?;
+                } else if !step.quiet {
+                    let line = format!(
+                        "\u{2022} {}: would {} {}",
+                        self.name,
+                        step.verb.0,
+                        step.what.trim_end()
+                    );
+                    println!("{}", line.trim_end());
+                    for detail in step.details {
+                        println!("{detail}");
+                    }
+                }
+                self.changed = true;
+            } else {
+                let done = (step.act)(self)?;
+                if done == StepDone::Done {
+                    if !step.quiet {
+                        let line = format!(
+                            "\u{2713} {}: {} {}",
+                            self.name,
+                            step.verb.1,
+                            step.what.trim_end()
+                        );
+                        println!("{}", line.trim_end());
+                    }
+                    self.changed = true;
+                    if let Some(follow_up) = step.follow_up {
+                        self.follow_up(follow_up);
+                    }
+                }
+            }
         }
-        match current {
-            Some(current) => self.step(UPDATE, format!("{current} -> {latest}"), act),
-            None => self.step(INSTALL, format!("{latest} in {}", path.display()), act),
+        if !self.dry_run
+            && let Some(after) = plan.after
+        {
+            after(self)?;
         }
-    }
-
-    /// Refuse to replace a program at `path` that lum did not install, unless it was forced to.
-    pub fn may_replace(&self, path: &Path) -> Result<()> {
-        ensure!(
-            self.force,
-            "{} is there, and lum did not install it; `lum packages install {} --force` replaces it",
-            path.display(),
-            self.name
-        );
+        for note in plan.notes {
+            self.note(note);
+        }
+        for follow_up in plan.follow_ups {
+            self.follow_up(follow_up);
+        }
         Ok(())
     }
 
@@ -185,15 +391,21 @@ impl Run {
         self.notes.push(note.into());
     }
 
+    /// Something that was tried and did not work, without failing the command.
+    pub fn soft_failure(&mut self, note: impl Into<String>) {
+        self.issue = true;
+        self.notes.push(note.into());
+    }
+
     /// What is left for the user to do about what was changed.
-    pub fn follow_up(&mut self, note: &str) {
+    pub fn follow_up(&mut self, note: &'static str) {
         if self.changed && !self.dry_run {
             self.note(note);
         }
     }
 
     fn end(self, done: Result<()>) -> Result<()> {
-        if done.is_ok() && !self.changed {
+        if done.is_ok() && !self.changed && !self.issue {
             println!("\u{2022} {}: up to date", self.name);
         }
         for note in self.notes {
@@ -203,40 +415,42 @@ impl Run {
     }
 }
 
-/// The two groups of commands.
-#[derive(Clone, Copy)]
+/// The groups of commands.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Group {
-    /// What lum installs itself.
-    Packages,
+    /// lum's own VS Code extensions.
+    Vscode,
+    /// lum's app configurations, all of which are lum's.
+    Config,
     /// lum's setup for what comes from elsewhere.
-    Dotfiles,
+    Setup,
 }
 
 impl Group {
-    /// All that the group has for this machine.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Vscode => "vscode",
+            Self::Config => "config",
+            Self::Setup => "setup",
+        }
+    }
+
+    /// All that the group has.
     pub fn items(self) -> Vec<&'static dyn Item> {
         let mut items: Vec<&'static dyn Item> = Vec::new();
         match self {
-            Self::Packages => {
-                items.push(&vscode::Ctagapult);
-                items.extend(apps::catalog::apps().map(|app| app as &dyn Item));
-                items.extend(tools::catalog::tools().map(|tool| tool as &dyn Item));
-                items.extend(fonts::catalog::CATALOG.iter().map(|font| font as &dyn Item));
+            Self::Vscode => {
+                items.push(&vscode::CTAGAPULT);
+                items.push(&vscode::BLOOD);
             }
-            Self::Dotfiles => {
-                items.push(&mise::Mise);
+            Self::Config => {
                 items.extend(dotfiles::catalog::apps().map(|app| app as &dyn Item));
-                if !cfg!(windows) {
-                    items.push(&zsh::Zsh);
-                }
-                if cfg!(target_os = "macos") {
-                    items.push(&homebrew::Homebrew);
-                    items.push(&macos::KEYBOARD);
-                    items.push(&macos::MOUSE);
-                    if cfg!(target_arch = "aarch64") {
-                        items.push(&macos::Rosetta);
-                    }
-                }
+            }
+            Self::Setup => {
+                items.push(&zsh::Zsh);
+                items.push(&macos::KEYBOARD);
+                items.push(&macos::MOUSE);
+                items.push(&macos::Rosetta);
             }
         }
         items.sort_by_key(|item| (item.category(), item.name()));
@@ -245,51 +459,134 @@ impl Group {
 
     /// The items with these names. One lum does not know stops a command before it changes
     /// anything.
-    fn named(self, names: &[String]) -> Result<Vec<&'static dyn Item>> {
+    fn named(self, names: &[String], command: &str) -> Result<Vec<&'static dyn Item>> {
         let items = self.items();
         names
             .iter()
             .map(|name| {
-                let item = items.iter().find(|item| item.name() == name);
-                item.copied().ok_or_else(|| {
-                    cli::unknown_name("name", name, items.iter().map(|item| item.name()))
-                })
+                if let Some(item) = items.iter().find(|item| item.name() == name) {
+                    return Ok(*item);
+                }
+                if name == "mise" {
+                    bail!("mise has its own command; use `lum mise {command}`");
+                }
+                if name == "homebrew" {
+                    bail!("homebrew has its own command; use `lum homebrew {command}`");
+                }
+                for other in [Group::Config, Group::Vscode, Group::Setup] {
+                    if other != self && other.items().iter().any(|item| item.name() == name) {
+                        let group = other.word();
+                        bail!("{name} is a {group} item; use `lum {group} {command} {name}`");
+                    }
+                }
+                Err(cli::unknown_name(
+                    "name",
+                    name,
+                    items.iter().map(|item| item.name()),
+                ))
             })
             .collect()
     }
 }
 
-pub fn run_packages(command: PackagesCommand) -> Result<()> {
-    let group = Group::Packages;
+pub fn run_vscode(command: VscodeCommand) -> Result<()> {
+    let group = Group::Vscode;
     match command {
-        PackagesCommand::List => list(group),
-        PackagesCommand::Status { name } => status(group, &name),
-        PackagesCommand::Install {
+        VscodeCommand::List => list(group),
+        VscodeCommand::Status { names } => status(group, &names),
+        VscodeCommand::Install {
             names,
             force,
             dry_run,
         } => install(group, &names, force, dry_run),
-        PackagesCommand::Update { names, dry_run } => update(group, &names, dry_run),
-        PackagesCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
+        VscodeCommand::Update { names, dry_run } => update(group, &names, dry_run),
+        VscodeCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
     }
 }
 
-pub fn run_dotfiles(command: DotfilesCommand) -> Result<()> {
-    let group = Group::Dotfiles;
+pub fn run_config(command: ConfigCommand) -> Result<()> {
+    let group = Group::Config;
     match command {
-        DotfilesCommand::List => list(group),
-        DotfilesCommand::Status { name } => status(group, &name),
-        DotfilesCommand::Install { names, dry_run } => install(group, &names, false, dry_run),
-        DotfilesCommand::Update { names, dry_run } => update(group, &names, dry_run),
-        DotfilesCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
+        ConfigCommand::List => list(group),
+        ConfigCommand::Status { names } => status(group, &names),
+        ConfigCommand::Install { names, dry_run } => install(group, &names, false, dry_run),
+        ConfigCommand::Update { names, dry_run } => update(group, &names, dry_run),
+        ConfigCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
+    }
+}
+
+pub fn run_mise(command: MiseCommand) -> Result<()> {
+    (|| -> Result<()> {
+        match command {
+            MiseCommand::List => mise::list(),
+            MiseCommand::Config => mise::config(),
+            MiseCommand::Status => mise::MISE.status(),
+            MiseCommand::Install { dry_run } => install_item(&mise::MISE, false, dry_run),
+            MiseCommand::Update { dry_run } => {
+                let state = mise::MISE.state()?;
+                if !state.is_lums() {
+                    if let State::Unavailable(reason) = state {
+                        bail!("unavailable ({reason})");
+                    }
+                    bail!(NOT_INSTALLED);
+                }
+                update_item(&mise::MISE, dry_run)
+            }
+            MiseCommand::Uninstall { dry_run } => uninstall_item(&mise::MISE, dry_run),
+        }
+    })()
+    .context("mise")
+}
+
+pub fn run_homebrew(command: HomebrewCommand) -> Result<()> {
+    if !matches!(command, HomebrewCommand::List | HomebrewCommand::Config)
+        && !cfg!(any(target_os = "linux", target_os = "macos"))
+    {
+        bail!("lum homebrew is only supported on macOS and Linux");
+    }
+    (|| -> Result<()> {
+        match command {
+            HomebrewCommand::List => homebrew::list(),
+            HomebrewCommand::Config => homebrew::config(),
+            HomebrewCommand::Status => homebrew::HOMEBREW.status(),
+            HomebrewCommand::Install { dry_run } => {
+                install_item(&homebrew::HOMEBREW, false, dry_run)
+            }
+            HomebrewCommand::Update { dry_run } => {
+                let state = homebrew::HOMEBREW.state()?;
+                if !state.is_lums() {
+                    if let State::Unavailable(reason) = state {
+                        bail!("unavailable ({reason})");
+                    }
+                    bail!(NOT_INSTALLED);
+                }
+                update_item(&homebrew::HOMEBREW, dry_run)
+            }
+            HomebrewCommand::Uninstall { dry_run } => uninstall_item(&homebrew::HOMEBREW, dry_run),
+        }
+    })()
+    .context("homebrew")
+}
+
+pub fn run_setup(command: SetupCommand) -> Result<()> {
+    let group = Group::Setup;
+    match command {
+        SetupCommand::List => list(group),
+        SetupCommand::Status { names } => status(group, &names),
+        SetupCommand::Install { names, dry_run } => install(group, &names, false, dry_run),
+        SetupCommand::Update { names, dry_run } => update(group, &names, dry_run),
+        SetupCommand::Uninstall { names, dry_run } => uninstall(group, &names, dry_run),
     }
 }
 
 /// Do something with each of the `items`, and go on when it fails for one.
-fn each(items: &[&'static dyn Item], mut act: impl FnMut(&dyn Item) -> Result<()>) -> Result<()> {
+fn each(
+    items: &[&'static dyn Item],
+    mut act: impl FnMut(&'static dyn Item) -> Result<()>,
+) -> Result<()> {
     let mut failed = Vec::new();
-    for item in items {
-        let Err(error) = act(*item).context(item.name()) else {
+    for &item in items {
+        let Err(error) = act(item).context(item.name()) else {
             continue;
         };
         if items.len() == 1 {
@@ -305,8 +602,8 @@ fn each(items: &[&'static dyn Item], mut act: impl FnMut(&dyn Item) -> Result<()
 
 fn list(group: Group) -> Result<()> {
     let column = match group {
-        Group::Packages => "VERSION",
-        Group::Dotfiles => "OWNERSHIP",
+        Group::Vscode => "VERSION",
+        Group::Config | Group::Setup => "OWNERSHIP",
     };
     println!(
         "{:<16} {:<10} {:<14} {column:<10} DESCRIPTION",
@@ -327,9 +624,8 @@ fn list(group: Group) -> Result<()> {
         );
         let version = version.ok().flatten();
         let column = match group {
-            Group::Packages => version.as_deref().unwrap_or("-"),
-            Group::Dotfiles if item.is_shared() => "partial",
-            Group::Dotfiles => "full",
+            Group::Vscode => version.as_deref().unwrap_or("-"),
+            Group::Config | Group::Setup => item.ownership().word(),
         };
         println!(
             "{:<16} {:<10} {state:<14} {column:<10} {}",
@@ -341,21 +637,48 @@ fn list(group: Group) -> Result<()> {
     Ok(())
 }
 
-fn status(group: Group, name: &String) -> Result<()> {
-    each(&group.named(slice::from_ref(name))?, |item| item.status())
+fn status(group: Group, names: &[String]) -> Result<()> {
+    each(&group.named(names, "status")?, |item| item.status())
 }
 
 fn install(group: Group, names: &[String], force: bool, dry_run: bool) -> Result<()> {
-    each(&group.named(names)?, |item| {
-        let mut run = Run {
-            name: item.name(),
-            force,
-            dry_run,
-            ..Run::default()
-        };
-        let done = item.install(&mut run);
-        run.end(done)
+    let everything = names.is_empty();
+    if everything {
+        ensure!(
+            matches!(group, Group::Vscode | Group::Config),
+            "name at least one thing"
+        );
+    }
+    let items = if everything {
+        group.items()
+    } else {
+        group.named(names, "install")?
+    };
+    each(&items, |item| {
+        if everything && matches!(item.state()?, State::Unavailable(_)) {
+            return Ok(());
+        }
+        install_item(item, force, dry_run)
     })
+}
+
+fn ensure_platform(item: &dyn Item) -> Result<()> {
+    if let Some(reason) = item.platform_unavailable() {
+        bail!(reason);
+    }
+    Ok(())
+}
+
+fn install_item(item: &'static dyn Item, force: bool, dry_run: bool) -> Result<()> {
+    ensure_platform(item)?;
+    let mut run = Run {
+        name: item.name(),
+        force,
+        dry_run,
+        ..Run::default()
+    };
+    let done = item.install(&mut run);
+    run.end(done)
 }
 
 /// Update what is named, or everything in the group that lum installed.
@@ -364,34 +687,54 @@ fn update(group: Group, names: &[String], dry_run: bool) -> Result<()> {
     let items = if everything {
         group.items()
     } else {
-        group.named(names)?
+        group.named(names, "update")?
     };
     each(&items, |item| {
-        if !item.state()?.is_lums() {
-            ensure!(everything, NOT_INSTALLED);
-            return Ok(());
+        let state = item.state()?;
+        if !state.is_lums() {
+            if everything {
+                return Ok(());
+            }
+            if let State::Unavailable(reason) = state {
+                bail!("unavailable ({reason})");
+            }
+            bail!(NOT_INSTALLED);
         }
-        let mut run = Run {
-            name: item.name(),
-            dry_run,
-            update: true,
-            ..Run::default()
-        };
-        let done = item.install(&mut run);
-        run.end(done)
+        update_item(item, dry_run)
     })
 }
 
+fn update_item(item: &'static dyn Item, dry_run: bool) -> Result<()> {
+    ensure_platform(item)?;
+    let mut run = Run {
+        name: item.name(),
+        dry_run,
+        ..Run::default()
+    };
+    let done = item
+        .plan(Intent::Update, false)
+        .and_then(|plan| run.apply(plan));
+    run.end(done)
+}
+
 fn uninstall(group: Group, names: &[String], dry_run: bool) -> Result<()> {
-    each(&group.named(names)?, |item| {
-        let mut run = Run {
-            name: item.name(),
-            dry_run,
-            ..Run::default()
-        };
-        let done = item.uninstall(&mut run);
-        run.end(done)
+    each(&group.named(names, "uninstall")?, |item| {
+        uninstall_item(item, dry_run)
     })
+}
+
+fn uninstall_item(item: &'static dyn Item, dry_run: bool) -> Result<()> {
+    ensure_platform(item)?;
+    if let Some(reason) = item.uninstall_refusal() {
+        bail!("{reason}");
+    }
+    let mut run = Run {
+        name: item.name(),
+        dry_run,
+        ..Run::default()
+    };
+    let done = item.uninstall(&mut run);
+    run.end(done)
 }
 
 /// A line of `status`.

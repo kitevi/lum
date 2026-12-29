@@ -1,4 +1,4 @@
-# `lum dotfiles install zsh` writes this block anew. The rest of the file is yours, and what comes
+# `lum setup install zsh` writes this block anew. The rest of the file is yours, and what comes
 # after the block can change what it sets.
 
 # A shell that is not a login shell has not read .zprofile.

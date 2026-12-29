@@ -1,5 +1,5 @@
 //! `lum k1`: switch K1, the idle power saving of Intel's e1000e network ports, off now and at
-//! every boot, or back on. Linux only. See `README.md` and ADR-0045.
+//! every boot, or back on. Linux only. See `README.md`.
 
 use std::{fs, io::Write as _, path::PathBuf, process::Command};
 

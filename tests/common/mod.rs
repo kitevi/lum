@@ -53,7 +53,6 @@ impl Home {
             .env("HOME", self.0.path())
             .env("PATH", self.path("bin"))
             .env("HOMEBREW_PREFIX", self.path("brew"))
-            .env("LUM_APPS_FOREIGN_SCAN_DIRS", "")
             .env("ALL_PROXY", "http://127.0.0.1:1");
         lum
     }

@@ -1,24 +1,26 @@
-# Apps and tools for a Mac. `lum dotfiles install homebrew` installs what is missing, and uninstalls
-# all that is not in here. What mise can install is in src/mise/config/config.toml.
+# Apps for a Mac. `lum homebrew install` writes this file anew, installs what is missing,
+# and uninstalls all that is not in here. Casks exist only on macOS, so those lines say
+# `if OS.mac?`. Command-line tools are in src/mise/config/config.toml, except mpv on
+# macOS: conda-forge's build disables Cocoa, so Homebrew provides mpv there.
 
-brew "bash"
-brew "mise"
-# Comes with ffmpeg, ffplay and yt-dlp, which `lum radio` and `lum yt` need too.
-brew "mpv"
-brew "yt-dlp"
+# mpv on macOS, because mise's conda build has no GPU video output there.
+brew "mpv" if OS.mac?
 
-cask "appcleaner"
-cask "cyberduck"
-cask "grok-bot"
-cask "iina"
-cask "keka"
-cask "librewolf"
-cask "music-decoy"
-cask "onyx"
+# Casks exist only on macOS.
+cask "appcleaner" if OS.mac?
+cask "cyberduck" if OS.mac?
+cask "grok-bot" if OS.mac?
+cask "iina" if OS.mac?
+cask "keka" if OS.mac?
+cask "librewolf" if OS.mac?
+cask "mgba-app" if OS.mac?
+cask "music-decoy" if OS.mac?
+cask "onyx" if OS.mac?
+cask "snes9x" if OS.mac?
 # Tern, the terminal. The formula named tern is something else.
-cask "stencil-tern"
-cask "visual-studio-code"
+cask "stencil-tern" if OS.mac?
+cask "visual-studio-code" if OS.mac?
 
-cask "crmne/tap/zapfast", trusted: true
-cask "frankea/whisky/whisky", trusted: true
-cask "martonpaulo/tap/windowhop", trusted: true
+cask "crmne/tap/zapfast", trusted: true if OS.mac?
+cask "frankea/whisky/whisky", trusted: true if OS.mac?
+cask "martonpaulo/tap/windowhop", trusted: true if OS.mac?

@@ -1,4 +1,4 @@
-# `lum dotfiles install zsh` writes this block anew. The rest of the file is yours, and what comes
+# `lum setup install zsh` writes this block anew. The rest of the file is yours, and what comes
 # after the block can change what it sets.
 
 # The environment. lum's block in .zshrc reads this file too, in a shell that is not a login shell.
@@ -18,7 +18,7 @@ unset prefix
 # lum, and other programs of your own.
 path=("$HOME/.local/bin" $path)
 
-# Runtimes and tools: `lum dotfiles install mise` has a list of them.
+# Runtimes and tools: `lum mise install` has a list of them.
 if command -v mise >/dev/null 2>&1; then
 	eval "$(mise activate zsh)"
 fi

@@ -21,11 +21,18 @@ fn zshrc() -> String {
     block(include_str!("../src/zsh/config/.zshrc"))
 }
 
+/// A home folder with a stand-in for `zsh` on `PATH`.
+fn with_zsh() -> Home {
+    let home = Home::new();
+    home.program("bin/zsh", "");
+    home
+}
+
 #[test]
 fn lums_block_is_written_and_the_rest_stays() {
-    let home = Home::new();
+    let home = with_zsh();
     home.put(".zshrc", "alias mine=true\n");
-    home.lum(&["dotfiles", "install", "zsh"])
+    home.lum(&["setup", "install", "zsh"])
         .success()
         .stdout(contains("  Open a new shell for it."));
     assert_eq!(home.read(".zprofile"), zprofile());
@@ -35,30 +42,30 @@ fn lums_block_is_written_and_the_rest_stays() {
     // An installer adds a line, and someone moves the block and changes it.
     let changed = written.replace("bindkey -v", "bindkey -e");
     home.put(".zshrc", &format!("above=1\n{changed}below=1\n"));
-    home.lum(&["dotfiles", "install", "zsh"]).success();
+    home.lum(&["setup", "install", "zsh"]).success();
     let written = format!("above=1\n{written}below=1\n");
     assert_eq!(home.read(".zshrc"), written);
 
-    home.lum(&["dotfiles", "install", "zsh"])
+    home.lum(&["setup", "install", "zsh"])
         .success()
         .stdout("• zsh: up to date\n");
     assert_eq!(home.read(".zshrc"), written);
 
-    home.lum(&["dotfiles", "uninstall", "zsh"])
+    home.lum(&["setup", "uninstall", "zsh"])
         .success()
         .stdout(contains("✓ zsh: deleted lum's block in"));
     assert_eq!(home.read(".zprofile"), "");
     assert_eq!(home.read(".zshrc"), "above=1\n\nalias mine=true\nbelow=1\n");
-    home.lum(&["dotfiles", "uninstall", "zsh"])
+    home.lum(&["setup", "uninstall", "zsh"])
         .code(1)
         .stderr(contains("zsh: lum has not installed it"));
 }
 
 #[test]
 fn half_a_block_is_left_for_the_user_to_fix() {
-    let home = Home::new();
+    let home = with_zsh();
     home.put(".zshrc", "# >>> lum >>>\nalias mine=true\n");
-    home.lum(&["dotfiles", "install", "zsh"])
+    home.lum(&["setup", "install", "zsh"])
         .code(1)
         .stderr(contains(".zshrc: it has `# >>> lum >>>` without"));
     assert_eq!(home.read(".zshrc"), "# >>> lum >>>\nalias mine=true\n");
@@ -67,9 +74,9 @@ fn half_a_block_is_left_for_the_user_to_fix() {
 
 #[test]
 fn list_tells_whether_the_block_is_lums_latest() {
-    let home = Home::new();
+    let home = with_zsh();
     let is = |state: &str| {
-        let line = home.listed("dotfiles", "zsh");
+        let line = home.listed("setup", "zsh");
         assert!(
             line.starts_with(&format!("zsh config {state} partial ")),
             "{line}"
@@ -77,7 +84,7 @@ fn list_tells_whether_the_block_is_lums_latest() {
     };
     home.put(".zshrc", "alias mine=true\n");
     is("not installed");
-    home.lum(&["dotfiles", "install", "zsh"]).success();
+    home.lum(&["setup", "install", "zsh"]).success();
     is("installed");
     home.put(".zshrc", &zshrc().replace("bindkey -v", "bindkey -e"));
     is("outdated");
@@ -85,9 +92,9 @@ fn list_tells_whether_the_block_is_lums_latest() {
 
 #[test]
 fn a_dry_run_changes_nothing() {
-    let home = Home::new();
+    let home = with_zsh();
     home.put(".zshrc", "mine");
-    home.lum(&["dotfiles", "install", "zsh", "--dry-run"])
+    home.lum(&["setup", "install", "zsh", "--dry-run"])
         .success()
         .stdout(format!(
             "• zsh: would install {0}/.local/bin/lum
@@ -100,23 +107,64 @@ fn a_dry_run_changes_nothing() {
 }
 
 #[test]
-fn lum_is_where_the_block_looks_for_it() {
+fn an_update_without_names_updates_zsh() {
+    let home = with_zsh();
+    home.lum(&["setup", "install", "zsh"]).success();
+    home.put(".zshrc", &zshrc().replace("bindkey -v", "bindkey -e"));
+    home.lum(&["setup", "update"])
+        .success()
+        .stdout(contains("✓ zsh: updated "));
+    assert_eq!(home.read(".zshrc"), zshrc());
+}
+
+#[test]
+fn without_zsh_the_configuration_is_unavailable() {
     let home = Home::new();
+    home.put(".zshrc", "alias mine=true\n");
+    home.lum(&["setup", "install", "zsh"])
+        .code(1)
+        .stderr(contains("zsh: zsh is not on PATH;"));
+    assert_eq!(home.read(".zshrc"), "alias mine=true\n");
+    assert!(!home.path(".zprofile").exists() && !home.path(".local/bin").exists());
+    let line = home.listed("setup", "zsh");
+    assert!(
+        line.starts_with("zsh config unavailable partial "),
+        "{line}"
+    );
+    home.lum(&["setup", "status", "zsh"])
+        .success()
+        .stdout(contains(
+            "State:             unavailable (zsh is not on PATH;",
+        ));
+    home.lum(&["setup", "update", "zsh"])
+        .code(1)
+        .stderr(contains("zsh: unavailable (zsh is not on PATH;"));
+
+    // The block can still be removed after zsh is gone.
+    let home = with_zsh();
+    home.lum(&["setup", "install", "zsh"]).success();
+    fs::remove_file(home.path("bin/zsh")).unwrap();
+    home.lum(&["setup", "uninstall", "zsh"]).success();
+}
+
+#[test]
+fn lum_is_where_the_block_looks_for_it() {
+    let home = with_zsh();
     let lum = home.path(".local/bin/lum");
-    home.lum(&["dotfiles", "install", "zsh"]).success();
+    home.lum(&["setup", "install", "zsh"]).success();
     assert_eq!(fs::read(&lum).unwrap(), fs::read(cargo_bin("lum")).unwrap());
     let mode = fs::metadata(&lum).unwrap().permissions().mode();
     assert_ne!(mode & 0o100, 0, "{mode:o}");
 
     // One that is there may be newer.
     fs::write(&lum, "another").unwrap();
-    home.lum(&["dotfiles", "install", "zsh"]).success();
+    home.lum(&["setup", "install", "zsh"]).success();
     assert_eq!(home.read(".local/bin/lum"), "another");
 
     // One elsewhere on PATH would be hidden by a copy.
-    let home = Home::new();
+    let home = with_zsh();
     home.program("bin/lum", "");
-    home.lum(&["dotfiles", "install", "zsh"]).success();
+    home.lum(&["setup", "install", "zsh"]).success();
     assert!(!home.path(".local/bin").exists());
 }
 
@@ -126,8 +174,8 @@ fn zsh_opens_the_editor_that_is_there() {
         eprintln!("skipping zsh execution test: zsh not on PATH");
         return;
     };
-    let home = Home::new();
-    home.lum(&["dotfiles", "install", "zsh"]).success();
+    let home = with_zsh();
+    home.lum(&["setup", "install", "zsh"]).success();
     let lum = cargo_bin("lum");
     let path = std::env::join_paths([&home.path("bin"), lum.parent().unwrap()]).unwrap();
 

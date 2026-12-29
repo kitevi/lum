@@ -14,15 +14,21 @@ use shared_child::SharedChild;
 use tempfile::NamedTempFile;
 
 use super::{
-    catalog::{App, Running},
+    catalog::{App, Plugin, Running},
+    font::Font,
     part::{Part, Source, built_in},
 };
-use crate::fonts::catalog::DMCA_SANS_SERIF;
+
+pub(super) const DMCA_SANS_SERIF: Font = Font {
+    name: "dmca-sans-serif",
+    family: "DMCA Sans Serif",
+};
 
 pub(super) const TERN: App = App {
     name: "tern",
     description: "Tern, a terminal: settings, a theme, plugins and the font",
     systems: &["linux", "macos", "windows"],
+    target: "tern",
     folder: crate::paths::tern_config_dir,
     is_config,
     parts: &[
@@ -30,48 +36,20 @@ pub(super) const TERN: App = App {
             name: "theme",
             source: Source::BuiltIn(&[built_in!("themes/github-light-colorblind.css")]),
         },
-        // A plugin's manifest goes last: a running Tern loads the plugin once it is there.
-        Part {
-            name: "always-a-tab",
-            source: Source::BuiltIn(&[
-                built_in!("plugins/always-a-tab/window.luau"),
-                built_in!("plugins/always-a-tab/plugin.toml"),
-            ]),
-        },
-        Part {
-            name: "drop-into-app",
-            source: Source::BuiltIn(&[
-                built_in!("plugins/drop-into-app/host.luau"),
-                built_in!("plugins/drop-into-app/window.luau"),
-                built_in!("plugins/drop-into-app/plugin.toml"),
-            ]),
-        },
-        Part {
-            name: "ssh-colors",
-            source: Source::BuiltIn(&[
-                built_in!("plugins/ssh-colors/window.luau"),
-                built_in!("plugins/ssh-colors/plugin.toml"),
-            ]),
-        },
-        Part {
-            name: "open-in-vscode",
-            source: Source::BuiltIn(&[
-                built_in!("plugins/open-in-vscode/window.luau"),
-                built_in!("plugins/open-in-vscode/plugin.toml"),
-            ]),
-        },
         // After the theme, which it names.
         Part {
             name: "settings",
             source: Source::BuiltIn(&[built_in!("settings.json")]),
         },
     ],
-    mark: ("plugins/always-a-tab/plugin.toml", "always-a-tab"),
+    mark: ("themes/github-light-colorblind.css", "Written by lum"),
+    old_marks: &[("plugins/always-a-tab/plugin.toml", "always-a-tab")],
+    plugins: PLUGINS,
     font: Some(DMCA_SANS_SERIF),
     programs: &[(
         "tern",
         if cfg!(target_os = "macos") {
-            "if it is not installed, `lum dotfiles install homebrew` installs it."
+            "if it is not installed, `lum homebrew install` installs it."
         } else {
             "if it is not installed, get it from https://stencil.so/tern."
         },
@@ -83,10 +61,70 @@ pub(super) const TERN: App = App {
     }),
 };
 
+const PLUGINS: &[Plugin] = &[
+    Plugin {
+        id: "always-a-tab",
+        files: &[
+            (
+                "window.luau",
+                include_str!("config/plugins/always-a-tab/window.luau"),
+            ),
+            (
+                "plugin.toml",
+                include_str!("config/plugins/always-a-tab/plugin.toml"),
+            ),
+        ],
+    },
+    Plugin {
+        id: "drop-into-app",
+        files: &[
+            (
+                "host.luau",
+                include_str!("config/plugins/drop-into-app/host.luau"),
+            ),
+            (
+                "window.luau",
+                include_str!("config/plugins/drop-into-app/window.luau"),
+            ),
+            (
+                "plugin.toml",
+                include_str!("config/plugins/drop-into-app/plugin.toml"),
+            ),
+        ],
+    },
+    Plugin {
+        id: "ssh-colors",
+        files: &[
+            (
+                "window.luau",
+                include_str!("config/plugins/ssh-colors/window.luau"),
+            ),
+            (
+                "plugin.toml",
+                include_str!("config/plugins/ssh-colors/plugin.toml"),
+            ),
+        ],
+    },
+    Plugin {
+        id: "open-in-vscode",
+        files: &[
+            (
+                "window.luau",
+                include_str!("config/plugins/open-in-vscode/window.luau"),
+            ),
+            (
+                "plugin.toml",
+                include_str!("config/plugins/open-in-vscode/plugin.toml"),
+            ),
+        ],
+    },
+];
+
 /// What Tern reads as configuration. On macOS its state is in the same folder, and so it is with
-/// $TERN_CONFIG_DIR.
+/// $TERN_CONFIG_DIR. Plugins are managed through Tern's own command line, so their folder is left
+/// to it.
 fn is_config(path: &Path) -> bool {
-    ["settings.json", "themes", "plugins", "syntaxes"]
+    ["settings.json", "themes", "syntaxes"]
         .iter()
         .any(|name| path.starts_with(name))
 }

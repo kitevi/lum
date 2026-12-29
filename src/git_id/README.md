@@ -111,7 +111,7 @@ An identity that fails, for example because of an unmarked key at its path, is l
 `sync` converts everything older versions generated, without any edits to the JSON config, which lum never rewrites:
 
 - Per-identity Git configs and managed sections are rewritten with quoted values.
-- The `Host` section in `~/.ssh/config` is removed, leaving the rest of that file as it was (ADR 0021). Sync prints what it removed, so you can add it back yourself if you relied on it outside managed folders.
+- The `Host` section in `~/.ssh/config` is removed, leaving the rest of that file as it was. Sync prints what it removed, so you can add it back yourself if you relied on it outside managed folders.
 - Existing backups are restricted to owner-only permissions.
 - Keys are reused, so nothing needs uploading again and old signatures still verify.
 
@@ -194,7 +194,7 @@ The HTTPS-to-SSH rewrite is scoped to managed folders through the per-identity c
 
 ### Outside managed folders
 
-Lum does not write `~/.ssh/config` (ADR 0021), so direct SSH commands and Git operations outside managed folders use your own SSH configuration. To test an identity's key directly:
+Lum does not write `~/.ssh/config`, so direct SSH commands and Git operations outside managed folders use your own SSH configuration. To test an identity's key directly:
 
 ```sh
 ssh -T -o IdentitiesOnly=yes -i ~/.ssh/lum-git-id-github-work git@github.com

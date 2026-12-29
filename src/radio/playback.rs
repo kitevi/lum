@@ -4,7 +4,7 @@
 //! `ffplay`'s `wait()` on a worker thread, so neither can simply call into the
 //! other. They share this handle instead: the tray flips the pause state (killing
 //! the running ffplay), and the supervisor honours it between attempts. It is all
-//! in-process state, so it adds no IPC (ADR-0002) and no extra process.
+//! in-process state, so it adds no IPC and no extra process.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;

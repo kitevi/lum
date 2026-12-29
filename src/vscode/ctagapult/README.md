@@ -2,13 +2,13 @@
 
 Ctrl+click to definitions in VS Code without a language server or an index. Ctagapult uses [ripgrep](https://github.com/BurntSushi/ripgrep) to find the files with a name in them and [Universal Ctags](https://ctags.io) to parse only those.
 
-Ctagapult comes with [lum](https://github.com/kitevi/lum) and is installed by `lum packages install ctagapult`.
+Ctagapult comes with [lum](https://github.com/kitevi/lum) and is installed by `lum vscode install ctagapult`.
 
 ## What It Needs
 
-`rg` ([ripgrep](https://github.com/BurntSushi/ripgrep)) and `ctags` ([Universal Ctags](https://ctags.io)) on `PATH`. Ctagapult does not install either of them. When a Ctrl+click needs one that is missing, VS Code shows a message that names it.
+`rg` ([ripgrep](https://github.com/BurntSushi/ripgrep)) and `ctags` ([Universal Ctags](https://ctags.io)) on `PATH`. Ctagapult does not install either of them. `lum mise install` installs `rg` everywhere and Universal Ctags on Linux and macOS; on Windows install Universal Ctags yourself. When a Ctrl+click needs one that is missing, VS Code shows a message that names it.
 
-- Universal Ctags is `ctags` on Arch Linux and `universal-ctags` in Homebrew. macOS has a `ctags` of its own, which is another program and counts as missing.
+- Universal Ctags is `ctags`; in Homebrew it is `universal-ctags`. macOS has a `ctags` of its own, which is another program and counts as missing.
 
 ## What It Does
 

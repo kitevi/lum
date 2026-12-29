@@ -1,7 +1,7 @@
 //! lum's tray icon: the radio's controls while a station is loaded, and the
 //! status lines: the monitors `lum display` has HiDPI off on, which only macOS
 //! has. A station runner hosts it while a station is loaded; otherwise, on macOS,
-//! the status tray does (ADR-0022). See `README.md`.
+//! the status tray does. See `README.md`.
 //!
 //! The host's main thread owns every tray object, while a station's supervisor
 //! runs on a worker thread and only ever touches the shared [`Playback`] handle.
@@ -11,10 +11,9 @@
 //!
 //! The tray is a convenience, never a precondition. If it cannot be created (no
 //! D-Bus session, no tray host, no window server) the failure is logged and the
-//! station keeps playing. See ADR-0022.
+//! station keeps playing.
 
 mod icon;
-#[cfg(target_os = "macos")]
 pub(crate) mod status;
 
 use std::sync::Arc;
@@ -496,6 +495,11 @@ fn host_status(watch: impl FnMut() -> Option<Shown>) -> Result<()> {
     let event_loop = native::event_loop().context("could not start the status tray")?;
     native::run(event_loop, None, |_| false, watch);
     Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn host_status(_watch: impl FnMut() -> Option<Shown>) -> Result<()> {
+    Err(anyhow!("the status tray is only supported on macOS"))
 }
 
 /// The native event loop the tray needs on Windows and macOS.

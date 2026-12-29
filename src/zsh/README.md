@@ -1,8 +1,8 @@
 # zsh
 
-`lum dotfiles install zsh` writes lum's block in zsh's two startup files: the environment, the editor, the prompt and a few shortcuts. The rest of both files is yours. Linux and macOS. Why it works this way is in ADR-0053.
+`lum setup install zsh` writes lum's block in zsh's two startup files: the environment, the editor, the prompt and a few shortcuts. The rest of both files is yours. It is listed on every platform; outside Linux and macOS it is `unavailable`. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
 
-The commands are those of [`lum dotfiles`](../items/README.md). `install` writes the block where it is missing or differs, so a second run changes nothing, and `uninstall` takes it out.
+The commands are those of [`lum setup`](../items/README.md). `install` writes the block where it is missing or differs, so a second run changes nothing, and `uninstall` takes it out. Without `zsh` on `PATH`, `install` and `update` fail before changing anything, `list` and `status` say `unavailable`, and `uninstall` still removes the block.
 
 ## What Is lum's
 
@@ -54,8 +54,8 @@ If VS Code does not take Go's folders over from the shell, its `settings.json` c
 
 ## Changing the Blocks
 
-`config/.zprofile` and `config/.zshrc` are the blocks without their markers. Change them, run `cargo local-install`, then `lum dotfiles install zsh`. They are public: what only one machine should have goes into your part of the file, and an API key into `lum env`.
+`config/.zprofile` and `config/.zshrc` are the blocks without their markers. Change them, run `cargo local-install`, then `lum setup install zsh`. They are public: what only one machine should have goes into your part of the file, and an API key into `lum env`.
 
 ## Tests
 
-`tests/zsh_cli.rs` runs in a temporary home folder. Where zsh is installed it also has the real one say which editor the block picks. To try the rest, run `lum dotfiles install zsh` and `zsh -l` with `HOME` set to a scratch folder and `ZDOTDIR` unset.
+`tests/zsh_cli.rs` runs in a temporary home folder. Where zsh is installed it also has the real one say which editor the block picks. To try the rest, run `lum setup install zsh` and `zsh -l` with `HOME` set to a scratch folder and `ZDOTDIR` unset.

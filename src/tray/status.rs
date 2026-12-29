@@ -1,5 +1,5 @@
 //! The status tray: while `lum display off` is in force, a tray icon with a line for each
-//! monitor that has HiDPI off (ADR-0022). The command that switches starts it in a process of
+//! monitor that has HiDPI off. The command that switches starts it in a process of
 //! its own, and it leaves once HiDPI is back on everywhere. While a station is loaded, the
 //! station's tray shows the lines instead and this one hides.
 
@@ -7,7 +7,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use super::Shown;
 use crate::paths;
@@ -36,6 +36,7 @@ impl<T: Clone> Cached<T> {
     }
 
     /// Reads afresh next time.
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     fn forget(&mut self) {
         self.read = None;
     }
@@ -85,6 +86,7 @@ pub(crate) fn show() {
 
 /// The status lines for a station's tray: the status tray's while it is up, which is while
 /// HiDPI is off somewhere, and none otherwise.
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn watch() -> impl FnMut() -> Vec<String> {
     let mut lines = Cached::default();
     move || {
@@ -99,6 +101,9 @@ pub(crate) fn watch() -> impl FnMut() -> Vec<String> {
 
 /// Runs the status tray until HiDPI is back on everywhere.
 pub(crate) fn run() -> Result<()> {
+    if !cfg!(target_os = "macos") {
+        bail!("the status tray is only supported on macOS");
+    }
     let lock = lock_file()?;
     match lock.try_lock() {
         Ok(()) => {}

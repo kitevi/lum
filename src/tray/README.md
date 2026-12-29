@@ -1,6 +1,6 @@
 # Tray
 
-lum's tray icon, shared by `lum radio` and, on macOS, `lum display`. This file covers how it is hosted, built and drawn. What the radio's items do is in `src/radio/README.md`, and the display's lines in `src/display/README.md`. Why it works this way is in ADR-0022.
+lum's tray icon, shared by `lum radio` and, on macOS, `lum display`. This file covers how it is hosted, built and drawn. What the radio's items do is in `src/radio/README.md`, and the display's lines in `src/display/README.md`. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
 
 ## Hosts
 

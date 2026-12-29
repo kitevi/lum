@@ -1,6 +1,6 @@
 # K1 Subcommand
 
-`lum k1` switches K1 off, now and at every boot, and back on. K1 is a power saving of Intel's built-in network ports that makes some of them damage the packets they receive. Linux only; elsewhere it refuses to run. How it was found, and why this replaced `lum shaping`, is in ADR-0045.
+`lum k1` switches K1 off, now and at every boot, and back on. K1 is a power saving of Intel's built-in network ports that makes some of them damage the packets they receive. Linux only; elsewhere it refuses to run. How it was found, and why this replaced `lum shaping`, is in [`CONTEXT.md`](../../CONTEXT.md).
 
 ## CLI Shape
 

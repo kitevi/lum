@@ -35,24 +35,24 @@ Radio playback runs `ffplay`, which comes with ffmpeg:
 - A station runs under a hidden `__radio_direct_runner` supervisor process that loops `ffplay` until stopped.
 - `ffplay` plays the station's stream URL directly; radio never resolves a page URL.
 
-`ffplay` recovery arguments (see ADR-0014):
+`ffplay` recovery arguments:
 
 - `-autoexit` so the supervisor can observe the end of an attempt and decide to respawn.
 - `-rw_timeout 15000000` so a connection that delivers no data for 15 seconds errors out instead of blocking forever.
 - Every station gets `-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5`, which heals dropped and stalled connections in-process without leaving silence.
-- Every station also gets `-infbuf -af adelay=delays=5000:all=1` (see ADR-0020): 5s of leading silence while an uncapped input queue fills, so streams that arrive at exactly realtime (the RadCap hosts) can jitter without audible gaps.
+- Every station also gets `-infbuf -af adelay=delays=5000:all=1`: 5s of leading silence while an uncapped input queue fills, so streams that arrive at exactly realtime (the RadCap hosts) can jitter without audible gaps.
 - ffplay runs at `-loglevel warning`, and the runner forwards its stderr to `lum.log` as `warn` events. Healthy streams log nothing.
 
-`ffplay` comes from `$PATH` only; lum never downloads it (ADR-0036). Without it, `play` and `random` fail before they stop the current station or start a runner, and the runner looks it up again before every attempt.
+`ffplay` comes from `$PATH` only; lum never downloads it. `lum mise install` installs ffmpeg, which includes ffplay. Without it, `play` and `random` fail before they stop the current station or start a runner, and the runner looks it up again before every attempt.
 
-The old pure-Rust foreground audio path is no longer the product direction for `lum radio`. Do not reintroduce CPAL/Symphonia/ring-buffer terminal playback unless an ADR reverses this decision.
+The old pure-Rust foreground audio path is no longer the product direction for `lum radio`. Do not reintroduce CPAL/Symphonia/ring-buffer terminal playback unless this decision is deliberately reversed.
 
 ## Tray
 
-While a station runner is alive it shows a system tray icon (ADR-0022) whose menu holds the `Stop <station>` / `Play <station>` toggle, a `Stations` submenu, `Random station` and `Quit radio`. The tray is an extra, not a requirement: if it cannot be created, the runner logs a warning and keeps playing.
+While a station runner is alive it shows a system tray icon whose menu holds the `Stop <station>` / `Play <station>` toggle, a `Stations` submenu, `Random station` and `Quit radio`. The tray is an extra, not a requirement: if it cannot be created, the runner logs a warning and keeps playing.
 
 - The runner's main thread owns the tray and every menu object; the supervisor runs on a worker thread that starts first. They share only `Playback` (`playback.rs`): the pause flag and the running ffplay. Never touch tray or menu objects from the worker: macOS requires the main thread, and release builds use `panic = "abort"`, so a panic would take playback down with it.
-- Stop kills ffplay and leaves the runner idle. Play respawns it with a fresh failure streak. A pause is not a stream failure: it never backs off or counts toward giving up. Backoff sleeps wake early on a pause. Resume rejoins the live stream, so ADR-0020's 5s of leading silence applies again.
+- Stop kills ffplay and leaves the runner idle. Play respawns it with a fresh failure streak. A pause is not a stream failure: it never backs off or counts toward giving up. Backoff sleeps wake early on a pause. Resume rejoins the live stream, so the 5s of leading silence applies again.
 - The tray stays visible while paused, because that is how Play works. `lum radio stop`, `Quit radio`, starting another station, or the runner giving up removes it.
 - `Stations` lists the whole catalog in `lum radio list` order; the current station is checked and inert. Picking another one, or `Random station` (same rules as `lum radio random`), does what the CLI does without a terminal: the runner starts the new station's runner, records it in `radio-player.json`, then silences itself and exits. The successor starts first, so a failed start leaves the current station playing. The new runner brings its own tray; the menu of a live tray never changes station.
 - `Quit radio` is `lum radio stop` from the tray: the runner removes the state file if it still names its own PID, kills its ffplay and exits, so `status` reports `stopped`.

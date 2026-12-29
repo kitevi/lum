@@ -2,7 +2,7 @@
   "name": "ctagapult",
   "displayName": "Ctagapult",
   "description": "Ctrl+click to definitions without a language server, with ripgrep and Universal Ctags.",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "publisher": "kitevi",
   "license": "MIT",
   "author": "kitevi",

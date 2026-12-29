@@ -103,7 +103,7 @@ fn play(station: Station) -> Result<()> {
 /// remembered before is the caller's to stop.
 fn start(station: Station) -> Result<()> {
     // The station runs under a supervisor runner that respawns playback when
-    // the stream fails; see ADR-0014.
+    // the stream fails.
     let player = ExternalPlayer::start_station_runner(station.code)?;
     write_state(&RadioState {
         pid: player.pid,
@@ -213,7 +213,7 @@ pub(crate) fn run_direct_runner(code: String) -> Result<()> {
     })
 }
 
-/// Runs `supervise` on a worker thread next to the station's tray (ADR-0022) and
+/// Runs `supervise` on a worker thread next to the station's tray and
 /// returns its result. The runner stays alive while paused: only `supervise`
 /// finishing, or `lum radio stop` killing the runner, removes the tray.
 fn run_hosted(
@@ -230,7 +230,7 @@ fn run_hosted(
     )
 }
 
-/// Carries out a tray menu request on the tray's thread (ADR-0022) and returns
+/// Carries out a tray menu request on the tray's thread and returns
 /// whether this runner should now exit. A switch starts the successor first, so a
 /// failed start leaves the current station playing.
 fn handle_tray_request(current: Station, playback: &Playback, request: tray::Request) -> bool {
@@ -374,6 +374,11 @@ pub(crate) fn station_loaded() -> bool {
     read_state().ok().flatten().is_some_and(|state| {
         state.process_kind != RadioProcessKind::Ffplay && process_is_alive(&state)
     })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn station_loaded() -> bool {
+    false
 }
 
 fn process_is_alive(state: &RadioState) -> bool {
