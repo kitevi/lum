@@ -67,6 +67,15 @@ fn write_extension(home: &TempDir, manifest: &str) {
     fs::write(folder.join("blood.tmLanguage.json"), "grammar").unwrap();
 }
 
+/// The package that `code` was given, and the manifest in it.
+fn packaged(home: &TempDir) -> (zip::ZipArchive<fs::File>, serde_json::Value) {
+    let vsix = fs::File::open(home.path().join("path/extension.vsix")).unwrap();
+    let mut vsix = zip::ZipArchive::new(vsix).unwrap();
+    let manifest = vsix.by_name("extension/package.json").unwrap();
+    let manifest = serde_json::from_reader(manifest).unwrap();
+    (vsix, manifest)
+}
+
 /// A stand-in for an upstream archive, which holds its files without a top-level folder.
 fn write_archive(home: &TempDir, name: &str, files: &[(&str, &str)]) -> PathBuf {
     let path = home.path().join(name);
@@ -318,20 +327,34 @@ fn tools_install_gives_vs_code_the_extension_in_the_version_of_the_tool() {
         .success()
         .stdout(contains("VS Code extension: installed 0.0.1"));
 
-    let vsix = fs::File::open(home.path().join("path/extension.vsix")).unwrap();
-    let mut vsix = zip::ZipArchive::new(vsix).unwrap();
-    let manifest = vsix.by_name("extension/package.json").unwrap();
-    let manifest: serde_json::Value = serde_json::from_reader(manifest).unwrap();
+    let (mut vsix, manifest) = packaged(&home);
     assert_eq!(manifest["version"], "0.0.1");
     assert_eq!(manifest["engines"]["vscode"], "^1.70.0");
     let grammar = vsix.by_name("extension/blood.tmLanguage.json").unwrap();
     assert_eq!(io::read_to_string(grammar).unwrap(), "grammar");
+    let icon = format!("extension/{}", manifest["icon"].as_str().unwrap());
+    let icon = vsix.by_name(&icon).unwrap();
+    assert!(io::read_to_string(icon).unwrap().starts_with("<svg"));
 
     lum_with_blood(&home, &archive)
         .args(["tools", "status", "blood"])
         .assert()
         .success()
         .stdout(contains("VS Code extension: installed (0.0.1)"));
+}
+
+#[test]
+fn tools_leave_the_extension_an_icon_of_its_own() {
+    let home = TempDir::new().unwrap();
+    let archive = write_blood(&home, "blood.tar.gz", "std 1");
+    write_code(&home, "");
+    let manifest = r#"{"name":"blood","publisher":"anomalyco","icon":"own.png"}"#;
+    write_extension(&home, manifest);
+    lum_with_blood(&home, &archive)
+        .args(["tools", "install", "blood"])
+        .assert()
+        .success();
+    assert_eq!(packaged(&home).1["icon"], "own.png");
 }
 
 #[test]

@@ -24,6 +24,8 @@ pub(crate) struct VsCodeExtension {
     pub id: &'static str,
     /// Its folder in the repository.
     pub folder: &'static str,
+    /// An SVG for VS Code to show, for as long as upstream has no icon of its own.
+    pub icon: &'static str,
 }
 
 /// One release asset and the platform it runs on.
@@ -73,6 +75,7 @@ const CATALOG: &[ToolSpec] = &[ToolSpec {
     vscode_extension: Some(VsCodeExtension {
         id: "anomalyco.blood",
         folder: "editors/textmate",
+        icon: include_str!("blood.svg"),
     }),
 }];
 

@@ -3,7 +3,7 @@ mod install;
 mod platform;
 mod state;
 mod version;
-mod vscode;
+pub(crate) mod vscode;
 
 use std::path::Path;
 

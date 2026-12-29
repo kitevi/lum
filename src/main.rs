@@ -21,6 +21,7 @@ mod repos;
 mod tools;
 mod tray;
 mod vol;
+mod vscode;
 mod yt;
 mod zsh;
 
@@ -71,6 +72,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Mise { command } => mise::run(command),
         Commands::Zsh { command } => zsh::run(command),
         Commands::Macos { command } => macos::run(command),
+        Commands::Vscode { command } => vscode::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- A catapult that has just thrown a tag, for ctags. -->
+  <rect width="256" height="256" rx="56" fill="#16161E"/>
+  <rect x="1.5" y="1.5" width="253" height="253" rx="54.5" fill="none" stroke="#2E2E3E" stroke-width="3"/>
+  <g stroke="#EDEDF2" stroke-width="22" stroke-linecap="round">
+    <path d="M52 172H172M74 172 130 94"/>
+    <path d="M134 172 105 129" stroke-width="15"/>
+  </g>
+  <g fill="#EDEDF2" stroke="#16161E" stroke-width="7">
+    <circle cx="78" cy="187" r="20"/>
+    <circle cx="150" cy="187" r="20"/>
+  </g>
+  <circle cx="78" cy="187" r="6" fill="#16161E"/>
+  <circle cx="150" cy="187" r="6" fill="#16161E"/>
+  <g transform="translate(182 71) rotate(-38) scale(1.08)">
+    <path d="M-30 0-13-19H20Q28-19 28-11V11Q28 19 20 19H-13Z" fill="#3BC7FF" stroke="#3BC7FF" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="-9" r="6.5" fill="#16161E"/>
+  </g>
+</svg>

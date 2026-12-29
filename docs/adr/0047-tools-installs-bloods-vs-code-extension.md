@@ -21,6 +21,7 @@ What the extension belongs to is a version of the compiler. Upstream tests the g
 - **PATH is the opt-in.** Without `code`, lum says that it skipped the extension and goes on.
 - **Only the folder is downloaded**, through GitHub's contents API. `lum dotfiles` takes the archive of a whole repository (ADR-0049); Blood's is 43 MB, for 14 KB of extension.
 - **lum builds nothing.** It refuses an extension that runs code, by the `main` or `browser` of its manifest.
+- **lum adds an icon**, Blood's logo, since upstream's manifest names none. One that upstream adds later wins.
 - **A failure is a warning**, as with the launcher of an app: the tool itself is in place.
 
 ## Consequences

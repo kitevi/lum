@@ -26,6 +26,7 @@ Before changing a subsystem, read its local README:
 - `src/repos/README.md` for the `lum repos` subcommand.
 - `src/tools/README.md` for the `lum tools` subcommand.
 - `src/vol/README.md` for the `lum vol` subcommand.
+- `src/vscode/README.md` for the `lum vscode` subcommand.
 - `src/yt/README.md` for the `lum yt` subcommand.
 - `src/zsh/README.md` for the `lum zsh` subcommand.
 - `src/tray/README.md` for the tray icon `lum radio` and `lum display` share.

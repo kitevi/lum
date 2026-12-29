@@ -114,6 +114,11 @@ pub enum Commands {
         #[usage(subcommand)]
         command: MacosCommand,
     },
+    /// Give VS Code Ctrl+click to definitions without a language server.
+    Vscode {
+        #[usage(subcommand)]
+        command: VscodeCommand,
+    },
     /// Show, set or reset the system volume.
     Vol {
         #[usage(subcommand)]
@@ -613,6 +618,17 @@ pub enum MacosCommand {
     /// Install Rosetta, which programs made for Intel Macs need on Apple silicon.
     #[usage(effect = "write")]
     Rosetta {
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, usage_rs::Subcommands)]
+pub enum VscodeCommand {
+    /// Install Ctagapult, lum's extension that finds definitions with ripgrep and ctags.
+    #[usage(effect = "write")]
+    Install {
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,

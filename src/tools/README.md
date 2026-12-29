@@ -36,7 +36,7 @@ Entries are in `CATALOG` in `catalog.rs`. Besides its name and repository, a too
 - `builds`: the release asset for each OS and CPU. A tool shows up only where it has one: elsewhere `list`, `sync` and completion leave it out, and lum does not know its name. A build's `note` is printed after an install, for what lum cannot do itself.
 - `keep_folder`: whether the tool needs the files beside its binary. If so, lum keeps the whole archive in `data_dir()/tools/<tool>` and links the binary into the bin directory. If not, it takes only the binary.
 - `version_args`: how to ask the tool for its version. With none, lum goes by the version it installed.
-- `vscode_extension`: the folder in the tool's repository that holds its VS Code extension, and the extension's id.
+- `vscode_extension`: the folder in the tool's repository that holds its VS Code extension, the extension's id, and an icon for it.
 
 Do not resurrect stale README-only tools from vex.
 
@@ -57,7 +57,8 @@ A tool can have a VS Code extension in its repository that is not on the Marketp
 - **Version**: the tool's. lum takes the folder at the tag of the tool's release and writes the release's version into its `package.json`. VS Code then says itself which release it has (`code --list-extensions --show-versions`), so `tools-state.json` holds nothing about it.
 - **What changes**: a missing extension is installed and an older one updated, also when the tool itself is up to date. A newer one did not come from lum. It stays, through an `uninstall` too, unless `install` or `update` gets `--force`. Blood's own number is 0.1.0, so a copy installed by hand counts as newer until Blood gets there.
 - **Download**: only the folder, file by file, through GitHub's contents API. Blood's is 14 KB; the archive of its repository is 43 MB.
-- **Package**: a zip with the files in `extension/`, which is all that `code --install-extension` needs. lum passes it `--force`: without it, `code` keeps a newer version and still exits with 0.
+- **Icon**: Blood's extension has none, so lum adds Blood's logo, `blood.svg`. An icon that upstream adds itself takes its place.
+- **Package**: a zip with the files in `extension/`, which is all that `code --install-extension` needs. lum passes it `--force`: without it, `code` keeps a newer version and still exits with 0. [`lum vscode`](../vscode/README.md) installs lum's own extension the same way.
 - **No build**: a manifest with `main` or `browser` means code that has to be built first, so lum refuses it. It also refuses one whose id is not the catalog's.
 - **Failures** are warnings. The tool is in place by then, VS Code keeps what it had, and the next `sync` tries again.
 

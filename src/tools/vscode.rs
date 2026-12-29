@@ -19,7 +19,10 @@ use super::platform::Artifact;
 use super::version::compare_versions;
 use crate::apps::run_tool;
 
-const NO_CODE: &str = "VS Code's `code` is not on PATH";
+pub(crate) const NO_CODE: &str = "VS Code's `code` is not on PATH";
+
+/// lum's icon in the extension's folder, under a name that upstream will not use.
+const ICON: &str = "lum-icon.svg";
 
 /// Bring the tool's extension to the release of `artifact`, and say what that took.
 pub(crate) fn sync(spec: &ToolSpec, artifact: &Artifact, force: bool, dry_run: bool) {
@@ -40,7 +43,7 @@ pub(crate) fn status(extension: &VsCodeExtension) -> String {
     let Some(code) = find_code() else {
         return format!("unavailable, {NO_CODE}");
     };
-    match installed_version(&code, extension) {
+    match installed_version(&code, extension.id) {
         Ok(Some(version)) => format!("installed ({version})"),
         Ok(None) => "not installed".into(),
         Err(error) => format!("unknown ({error:#})"),
@@ -72,7 +75,7 @@ fn bring_to(
         return Ok(format!("skipped, {NO_CODE}"));
     };
     let version = &artifact.version;
-    let installed = installed_version(&code, extension)?;
+    let installed = installed_version(&code, extension.id)?;
     if let Some(installed) = &installed
         && !force
     {
@@ -102,16 +105,14 @@ fn bring_to(
     if dry_run {
         return Ok(would);
     }
-    let work = tempfile::Builder::new().prefix("lum-tools-").tempdir()?;
-    let vsix = work.path().join("extension.vsix");
-    package(extension, fetch(spec, extension, artifact)?, version, &vsix)?;
-    run_tool(
-        Command::new(&code)
-            .arg("--install-extension")
-            .arg(&vsix)
-            // Without it, `code` keeps a newer version and still exits with 0.
-            .arg("--force"),
-    )?;
+    let mut files = fetch(spec, extension, artifact)?;
+    for (path, contents) in &mut files {
+        if path == "package.json" {
+            *contents = manifest(extension, contents, version)?;
+        }
+    }
+    files.push((ICON.into(), extension.icon.into()));
+    give(&code, files)?;
     Ok(done)
 }
 
@@ -119,7 +120,7 @@ fn remove(extension: &VsCodeExtension, version: &str) -> Result<String> {
     let Some(code) = find_code() else {
         return Ok(format!("skipped, {NO_CODE}"));
     };
-    let Some(installed) = installed_version(&code, extension)? else {
+    let Some(installed) = installed_version(&code, extension.id)? else {
         return Ok("not installed".into());
     };
     if compare_versions(&installed, version)?.is_gt() {
@@ -129,17 +130,16 @@ fn remove(extension: &VsCodeExtension, version: &str) -> Result<String> {
     Ok("removed".into())
 }
 
-fn find_code() -> Option<PathBuf> {
+pub(crate) fn find_code() -> Option<PathBuf> {
     which::which("code").ok()
 }
 
 /// VS Code lists its extensions as `publisher.name@version`, one per line.
-fn installed_version(code: &Path, extension: &VsCodeExtension) -> Result<Option<String>> {
+pub(crate) fn installed_version(code: &Path, wanted: &str) -> Result<Option<String>> {
     let list = run_tool(Command::new(code).args(["--list-extensions", "--show-versions"]))?;
     Ok(list.lines().find_map(|line| {
         let (id, version) = line.trim().split_once('@')?;
-        id.eq_ignore_ascii_case(extension.id)
-            .then(|| version.to_owned())
+        id.eq_ignore_ascii_case(wanted).then(|| version.to_owned())
     }))
 }
 
@@ -166,27 +166,34 @@ fn fetch(
         .collect()
 }
 
-/// Write the package `code` installs: a zip with the extension's files in `extension/`.
-fn package(
-    extension: &VsCodeExtension,
-    files: Vec<(String, Vec<u8>)>,
-    version: &str,
-    vsix: &Path,
+/// Give VS Code the extension that these files make, by their path in its folder, in place of any
+/// other version of it.
+pub(crate) fn give(
+    code: &Path,
+    files: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<[u8]>)>,
 ) -> Result<()> {
-    let mut zip = ZipWriter::new(fs::File::create(vsix)?);
-    for (path, mut contents) in files {
-        if path == "package.json" {
-            contents = manifest(extension, &contents, version)?;
-        }
-        zip.start_file(format!("extension/{path}"), SimpleFileOptions::default())?;
-        zip.write_all(&contents)?;
+    let work = tempfile::Builder::new().prefix("lum-tools-").tempdir()?;
+    let vsix = work.path().join("extension.vsix");
+    // The package `code` installs is a zip with the files in `extension/`.
+    let mut zip = ZipWriter::new(fs::File::create(&vsix)?);
+    for (path, contents) in files {
+        let path = format!("extension/{}", path.as_ref());
+        zip.start_file(path, SimpleFileOptions::default())?;
+        zip.write_all(contents.as_ref())?;
     }
     zip.finish()?;
+    run_tool(
+        Command::new(code)
+            .arg("--install-extension")
+            .arg(&vsix)
+            // Without it, `code` keeps a newer version and still exits with 0.
+            .arg("--force"),
+    )?;
     Ok(())
 }
 
 /// The extension's manifest with the tool's version in place of upstream's, which no release
-/// of the tool changes.
+/// of the tool changes, and with an icon.
 fn manifest(extension: &VsCodeExtension, upstream: &[u8], version: &str) -> Result<Vec<u8>> {
     let mut manifest: serde_json::Value =
         serde_json::from_slice(upstream).context("failed to parse its package.json")?;
@@ -203,5 +210,8 @@ fn manifest(extension: &VsCodeExtension, upstream: &[u8], version: &str) -> Resu
         "{id} runs code now, which lum would have to build"
     );
     manifest["version"] = version.into();
+    if manifest.get("icon").is_none() {
+        manifest["icon"] = ICON.into();
+    }
     Ok(serde_json::to_vec_pretty(&manifest)?)
 }

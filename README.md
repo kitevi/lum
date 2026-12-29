@@ -336,13 +336,14 @@ See `src/display/README.md`.
 
 ### Setting up a machine
 
-These set a machine up with lum's apps, command-line tools, zsh configuration and macOS settings. Take the ones you want:
+These set a machine up with lum's apps, command-line tools, zsh configuration, VS Code extension and macOS settings. Take the ones you want:
 
 | Command | What it does | Runs on |
 | --- | --- | --- |
 | `lum homebrew install` | makes [Homebrew](https://brew.sh) match lum's list of apps and tools, and installs Homebrew first where there is none | macOS |
 | `lum mise install` | makes [mise](https://mise.jdx.dev) match lum's list of runtimes and command-line tools, such as Node, Java, Go, Rust, ripgrep, Neovim and Claude Code | Linux, macOS and Windows |
 | `lum zsh install` | writes lum's block in `.zprofile` and `.zshrc`: the environment for those tools, VS Code as the editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts | Linux and macOS |
+| `lum vscode install` | has Ctrl+click in VS Code go to definitions without a language server. It needs ripgrep and [Universal Ctags](https://ctags.io), and says so when one is missing | Linux, macOS and Windows |
 | `lum macos keyboard` | has a key that is held down repeat, fast and after a short delay | macOS |
 | `lum macos mouse` | sets the speeds of the mouse, and turns pointer acceleration and natural scrolling off | macOS |
 | `lum macos rosetta` | installs Rosetta, which programs made for Intel Macs need on Apple silicon | macOS |
@@ -355,7 +356,7 @@ lum homebrew install --dry-run
 
 A second run of any of them changes nothing. In zsh's files only what is between `# >>> lum >>>` and `# <<< lum <<<` is lum's. The rest is yours, and what you have after the block can change what it sets.
 
-To change what lum has, change `config/` in `src/homebrew/`, `src/mise/` or `src/zsh/` and install lum again. Each of these folders and `src/macos/` has a README.
+To change what lum has, change `config/` in `src/homebrew/`, `src/mise/` or `src/zsh/` and install lum again. Each of these folders, `src/vscode/` and `src/macos/` has a README.
 
 #### A new Mac
 
