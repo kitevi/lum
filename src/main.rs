@@ -10,6 +10,7 @@ mod git_id;
 mod github;
 mod gitlab;
 mod homebrew;
+mod items;
 mod k1;
 mod logging;
 mod macos;
@@ -63,16 +64,9 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Repos { command } => repos::run(command),
         Commands::Env { command } => env::run(command),
         Commands::GitId { command } => git_id::run(command),
-        Commands::Tools { command } => tools::run(command),
-        Commands::Apps { command } => apps::run(command),
+        Commands::Packages { command } => items::run_packages(command),
+        Commands::Dotfiles { command } => items::run_dotfiles(command),
         Commands::Yt { command } => yt::run(command),
-        Commands::Fonts { command } => fonts::run(command),
-        Commands::Dotfiles { command } => dotfiles::run(command),
-        Commands::Homebrew { command } => homebrew::run(command),
-        Commands::Mise { command } => mise::run(command),
-        Commands::Zsh { command } => zsh::run(command),
-        Commands::Macos { command } => macos::run(command),
-        Commands::Vscode { command } => vscode::run(command),
         Commands::Vol { command } => vol::run(command),
         Commands::K1 { command } => k1::run(command),
         Commands::Display { command } => display::run(command),

@@ -1,23 +1,17 @@
-# VS Code Subcommand
+# Ctagapult
 
-`lum vscode install` gives VS Code Ctagapult, a small extension of lum's own that has Ctrl+click go to definitions. It needs no language server and keeps no index. Why it works this way is in ADR-0052.
+`lum packages install ctagapult` gives VS Code a small extension of lum's own that has Ctrl+click go to definitions. It needs no language server and keeps no index. Why it works this way is in ADR-0052.
 
-## CLI Shape
+The commands are those of [`lum packages`](../items/README.md). `install` installs the extension where it is missing or not the one this lum has, so a second run changes nothing. VS Code's `code` has to be on `PATH`.
 
-```sh
-lum vscode install [--dry-run]
-```
-
-`install` installs the extension where it is missing or not the one this lum has, so a second run changes nothing. `--dry-run` says what it would do. VS Code's `code` has to be on `PATH`.
-
-Open windows take a new extension up at once, but keep the old version of an updated one until they are reloaded. `code --uninstall-extension kitevi.ctagapult` takes it out again.
+Open windows take a new extension up at once, but keep the old version of an updated one until they are reloaded.
 
 ## What It Needs
 
 `rg` ([ripgrep](https://github.com/BurntSushi/ripgrep)) and `ctags` ([Universal Ctags](https://ctags.io)) on `PATH`. lum installs neither of them for it. When a Ctrl+click needs one that is missing, VS Code shows a message that names it.
 
 - Universal Ctags is `ctags` on Arch Linux and `universal-ctags` in Homebrew. macOS has a `ctags` of its own, which is another program and counts as missing.
-- `lum homebrew install` uninstalls what is not on [its list](../homebrew/README.md), Universal Ctags included.
+- `lum dotfiles install homebrew` uninstalls what is not on [its list](../homebrew/README.md), Universal Ctags included.
 
 ## What It Does
 
@@ -45,7 +39,7 @@ Ctrl+click, `F12`, Peek Definition and `gd` of the Vim extension all ask it.
 code --extensionDevelopmentPath="$PWD/src/vscode/ctagapult" .
 ```
 
-Then run `cargo local-install` and `lum vscode install`. lum makes the version from the files, so that any change is another version, and puts it where `package.json` has 0.0.0.
+Then run `cargo local-install` and `lum packages install ctagapult`. lum makes the version from the files, so that any change is another version, and puts it where `package.json` has 0.0.0.
 
 ## Tests
 

@@ -17,6 +17,7 @@ use super::{
     catalog::{App, Running},
     part::{Part, Source, built_in},
 };
+use crate::fonts::catalog::DMCA_SANS_SERIF;
 
 pub(super) const TERN: App = App {
     name: "tern",
@@ -65,18 +66,20 @@ pub(super) const TERN: App = App {
             source: Source::BuiltIn(&[built_in!("settings.json")]),
         },
     ],
-    font: Some("dmca-sans-serif"),
+    mark: ("plugins/always-a-tab/plugin.toml", "always-a-tab"),
+    font: Some(DMCA_SANS_SERIF),
     programs: &[(
         "tern",
         if cfg!(target_os = "macos") {
-            "if it is not installed, `lum homebrew install` installs it."
+            "if it is not installed, `lum dotfiles install homebrew` installs it."
         } else {
             "if it is not installed, get it from https://stencil.so/tern."
         },
     )],
     running: Some(Running {
         reload,
-        restart: "if Tern is open, run `tern restart` to finish. Programs in it keep running.",
+        reloaded: "Every open Tern window has reloaded its settings.",
+        restart: "If Tern is open, run `tern restart` to finish. Programs in it keep running.",
     }),
 };
 
@@ -117,11 +120,7 @@ fn reload(folder: &Path) -> Result<bool> {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     // A window out of sight answers only after lum has ended, so no answer is no failure.
-    let reloaded = SharedChild::spawn(&mut ctl)
+    Ok(SharedChild::spawn(&mut ctl)
         .and_then(|ctl| ctl.wait_timeout(Duration::from_secs(3)))
-        .is_ok_and(|ended| ended.is_none_or(|status| status.success()));
-    if reloaded {
-        println!("\u{2713} Reloaded the settings of every Tern window");
-    }
-    Ok(reloaded)
+        .is_ok_and(|ended| ended.is_none_or(|status| status.success())))
 }

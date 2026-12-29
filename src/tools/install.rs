@@ -17,11 +17,7 @@ use super::state::{
 use crate::apps::install::{remove_path, replace};
 use crate::artifact;
 
-pub(crate) fn install_artifact(
-    spec: &ToolSpec,
-    artifact: &Artifact,
-    preserve_installed_at: Option<SystemTime>,
-) -> Result<ToolState> {
+pub(crate) fn install_artifact(spec: &ToolSpec, artifact: &Artifact) -> Result<()> {
     fs::create_dir_all(bin_dir()?)?;
     let target = tool_path(spec)?;
     let temp_dir = tempfile::Builder::new().prefix("lum-tools-").tempdir()?;
@@ -59,14 +55,14 @@ pub(crate) fn install_artifact(
     }
 
     let now = SystemTime::now();
-    let installed_at = preserve_installed_at
-        .or_else(|| stored.tools.get(spec.name).map(|s| s.installed_at))
-        .unwrap_or(now);
     let tool_state = ToolState {
         installed: true,
         path: target,
         installed_version: artifact.version.clone(),
-        installed_at,
+        installed_at: stored
+            .tools
+            .get(spec.name)
+            .map_or(now, |previous| previous.installed_at),
         updated_at: now,
         artifact: ArtifactState {
             release_tag: artifact.release_tag.clone(),
@@ -76,8 +72,7 @@ pub(crate) fn install_artifact(
         },
     };
     stored.tools.insert(spec.name.to_owned(), tool_state);
-    save_state(&stored)?;
-    Ok(stored.tools.remove(spec.name).unwrap())
+    save_state(&stored)
 }
 
 /// Unpacks the whole archive into the tool's own folder and returns the program in it.

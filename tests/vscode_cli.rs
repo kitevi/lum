@@ -1,4 +1,4 @@
-//! `lum vscode`, with a stand-in for VS Code's `code`.
+//! `ctagapult`, with a stand-in for VS Code's `code`.
 #![cfg(unix)]
 
 mod common;
@@ -27,13 +27,13 @@ fn vs_code_gets_the_extension_once() {
     let home = Home::new();
     home.program("bin/code", CODE);
     home.put("list", "vscodevim.vim@1.33.1\n");
-    home.lum(&["vscode", "install", "--dry-run"])
+    home.lum(&["packages", "install", "ctagapult", "--dry-run"])
         .success()
-        .stdout("• Ctagapult: would install\n");
+        .stdout("• ctagapult: would install\n");
     assert!(!home.path("ctagapult.vsix").exists());
-    home.lum(&["vscode", "install"])
+    home.lum(&["packages", "install", "ctagapult"])
         .success()
-        .stdout("✓ Installed Ctagapult\n");
+        .stdout("✓ ctagapult: installed\n");
 
     let manifest: serde_json::Value =
         serde_json::from_str(&packaged(&home, "package.json")).unwrap();
@@ -46,21 +46,56 @@ fn vs_code_gets_the_extension_once() {
 
     fs::remove_file(home.path("ctagapult.vsix")).unwrap();
     home.put("list", &format!("kitevi.ctagapult@{version}\n"));
-    home.lum(&["vscode", "install"])
+    home.lum(&["packages", "install", "ctagapult"])
         .success()
-        .stdout("• Ctagapult: up to date\n");
+        .stdout("• ctagapult: up to date\n");
     assert!(!home.path("ctagapult.vsix").exists());
+    assert!(
+        home.listed("packages", "ctagapult")
+            .starts_with("ctagapult extension installed ")
+    );
 
     home.put("list", "kitevi.ctagapult@1.0.1\n");
-    home.lum(&["vscode", "install"]).success().stdout(contains(
-        "✓ Updated Ctagapult\nNote: reload open VS Code windows",
-    ));
+    assert!(
+        home.listed("packages", "ctagapult")
+            .starts_with("ctagapult extension outdated ")
+    );
+    home.lum(&["packages", "update", "ctagapult"])
+        .success()
+        .stdout(contains(
+            "✓ ctagapult: updated\n  Open VS Code windows keep the old one",
+        ));
+}
+
+#[test]
+fn vs_code_is_told_to_uninstall_the_extension() {
+    let home = Home::new();
+    home.program("bin/code", CODE);
+    home.put("list", "vscodevim.vim@1.33.1\n");
+    for command in ["update", "uninstall"] {
+        home.lum(&["packages", command, "ctagapult"])
+            .code(1)
+            .stderr(contains("ctagapult: lum has not installed it"));
+    }
+    home.put("list", "kitevi.ctagapult@1.0.1\n");
+    home.calls();
+    home.lum(&["packages", "uninstall", "ctagapult"])
+        .success()
+        .stdout("✓ ctagapult: uninstalled\n");
+    assert_eq!(
+        home.calls()[1..],
+        ["code --uninstall-extension kitevi.ctagapult"]
+    );
 }
 
 #[test]
 fn without_vs_code_there_is_nothing_to_give_it_to() {
-    Home::new()
-        .lum(&["vscode", "install"])
+    let home = Home::new();
+    assert!(
+        home.listed("packages", "ctagapult")
+            .starts_with("ctagapult extension unavailable ")
+    );
+    home.lum(&["packages", "install", "ctagapult"])
         .code(1)
-        .stderr(contains("VS Code's `code` is not on PATH"));
+        .stderr(contains("ctagapult: VS Code's `code` is not on PATH"));
 }

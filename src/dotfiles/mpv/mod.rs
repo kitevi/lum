@@ -84,12 +84,13 @@ pub(super) const MPV: App = App {
             }),
         },
     ],
+    mark: ("mpv.conf", "Written by lum"),
     font: None,
     programs: &[
         (
             "mpv",
             if cfg!(target_os = "macos") {
-                "`lum homebrew install` installs it."
+                "`lum dotfiles install homebrew` installs it."
             } else {
                 "install it with your package manager."
             },

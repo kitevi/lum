@@ -1,24 +1,15 @@
-# Apps Subcommand
+# Apps
 
-`lum apps` installs a hardcoded catalog of desktop apps from their upstream GitHub or GitLab releases on Linux, macOS and Windows, per user and without admin rights, and keeps the settings lum owns in each app's own config file.
+lum installs a hardcoded catalog of desktop apps from their upstream GitHub or GitLab releases on Linux, macOS and Windows, per user and without admin rights, and keeps the settings lum owns in each app's own config file. The commands are those of [`lum packages`](../items/README.md).
 
-## CLI
-
-```sh
-lum apps install <app> [--force]
-lum apps list
-lum apps status <app>
-lum apps sync [--dry-run]
-lum apps uninstall <app>
-lum apps update <app> [--force]
-```
-
-`sync` is the all-apps operation: it installs missing apps, updates outdated ones and puts drifted settings back. `update` targets one app and reapplies its settings even when the app is up to date. There is no opt-in catalog behavior and no `--all` flag. `status` shows the installed version next to the latest release, which it looks up on GitHub or GitLab.
+- `install` and `update` bring an app to its latest release. They put drifted settings back even when the app itself is up to date.
+- `status` shows the installed version next to the latest release, which it looks up on GitHub or GitLab, and the settings.
+- In `list`, which looks nothing up, an app is `outdated` when its settings have drifted.
 
 ## Language
 
 **Build**:
-One upstream release asset for one OS and set of CPU architectures, how it is packaged, and the settings lum owns for it. An app shows up only on the OSes it has a build for: elsewhere `list`, `sync` and completion leave it out, and lum does not know its name. On one of its OSes, a machine whose CPU has no build lists the app as unavailable.
+One upstream release asset for one OS and set of CPU architectures, how it is packaged, and the settings lum owns for it. An app shows up only on the OSes it has a build for: elsewhere `list` and completion leave it out, and lum does not know its name. On one of its OSes, a machine whose CPU has no build lists the app as unavailable.
 
 **Owned setting**:
 One key in an app's config file that lum keeps at a fixed value. lum never owns a whole config file, and edits only the lines of the keys it owns.
@@ -62,7 +53,7 @@ Where the apps keep their config and saves:
 
 mGBA reads `config.ini` from the XDG config folder on macOS too, not from `~/Library` (`mCoreConfigDirectory` upstream). snes9x 1.63 for Mac keeps its preferences in user defaults rather than a file, and always saves to Application Support (`saveInROMFolder` is fixed at 2 upstream), so lum owns nothing there and `lum backup create roms` does not cover those saves.
 
-OctoMacLauncher keeps its settings in user defaults too, so lum owns none of them, and its Wine runtime, prefix and logs in `~/Library/Application Support/OctoMacLauncher`; the game client is in a folder the player picks. Nothing it writes is inside the bundle, so an update or a reinstall loses nothing. It also updates itself: its Play page offers each new release, and **Update** replaces the bundle where it is, lum's copy included. lum's recorded version then lags until `lum apps update octomac` or `sync` installs the latest release over it. Its automatic update checks are a user-defaults setting too (`checkLauncherUpdates`), which lum leaves alone.
+OctoMacLauncher keeps its settings in user defaults too, so lum owns none of them, and its Wine runtime, prefix and logs in `~/Library/Application Support/OctoMacLauncher`; the game client is in a folder the player picks. Nothing it writes is inside the bundle, so an update or a reinstall loses nothing. It also updates itself: its Play page offers each new release, and **Update** replaces the bundle where it is, lum's copy included. lum's recorded version then lags until `lum packages update` installs the latest release over it. Its automatic update checks are a user-defaults setting too (`checkLauncherUpdates`), which lum leaves alone.
 
 Adding a setting is one `Setting { section, key, value }` in `catalog.rs`. A value is fixed text or the ROMs folder (`~/ROMs`), which `lum backup create roms` backs up; lum creates that folder when it sets it. Settings are hardcoded, like env aliases and the tools catalog, so one lum binary configures every machine the same way.
 
@@ -102,11 +93,10 @@ A build may carry a note that lum prints after installing it, for what lum canno
 
 ## Safety
 
-- `install` errors when the app is already managed unless `--force` is passed.
-- An unmanaged folder or bundle at the install path is protected: `install` and `sync` never modify or delete it. `--force` takes it over.
+- An unmanaged folder or bundle at the install path is protected: lum never modifies or deletes it. `install --force` takes it over. It also reinstalls an app that is up to date.
 - **Running apps**: lum refuses to install, update or uninstall an app, or write its settings, while its process runs, matching the executable's file name (an AppImage started through its `AppRun` symlink is listed as `AppRun`). mGBA rewrites `config.ini` on every settings change and ROM load, and Windows cannot replace a running program's files.
 - **Swap**: a new build is unpacked into a staging folder inside the install root and renamed into place. The previous install is moved aside first; its kept entries move into the new one; if anything fails, they move back and the previous install returns.
-- **Foreign copies (macOS)**: before any install, update or sync, lum scans `/Applications` and `~/Applications` (override with `$LUM_APPS_FOREIGN_SCAN_DIRS`) for an unmanaged bundle with the same name and fails fast if one exists. With two copies of one bundle, Launch Services may open either.
+- **Foreign copies (macOS)**: before any install or update, lum scans `/Applications` and `~/Applications` (override with `$LUM_APPS_FOREIGN_SCAN_DIRS`) for an unmanaged bundle with the same name and fails fast if one exists. With two copies of one bundle, Launch Services may open either.
 - **Checksums**: downloading the same release asset again must match the recorded SHA-256.
 - **Unpacking**: AppImage entries that would leave the app folder or pass through a symlink are refused; the `zip` and `sevenz-rust2` crates refuse traversal themselves, and `zip` recreates only symlinks that stay inside the destination.
 - `apps-state.json` is written only after the app is in place; a failed install leaves no managed state.
@@ -117,6 +107,6 @@ A build may carry a note that lum prints after installing it, for what lum canno
 
 Integration tests live in `tests/apps_cli.rs` and run on Linux without network access. `LUM_APPS_TEST_ARTIFACT_<NAME>` points at a local artifact (synthetic AppImages for both apps, built by the test and compressed like upstream's), `$LUM_APPS_DIR` and the XDG variables keep everything in a temporary folder, and `LUM_APPS_TEST_PROCESS_<NAME>` replaces the process name lum looks for, so an app running on the test machine cannot interfere. octomac has no Linux build, so they check that it does not show up there. The unpackers, both dialects, the kept-file swap, the desktop entry rewriting and the reading of a GitLab release have unit tests. The disk image and Start Menu paths only run on their own OS.
 
-OpenEmu left the catalog when apps went cross-platform: it is macOS-only, Intel-only and has had no release since 2023. `lum apps` ignores an `OpenEmu.app` it installed earlier, and its state entry; delete them by hand. `lum backup openemu` went with it.
+OpenEmu left the catalog when apps went cross-platform: it is macOS-only, Intel-only and has had no release since 2023. lum ignores an `OpenEmu.app` it installed earlier, and its state entry; delete them by hand. `lum backup openemu` went with it.
 
-MetalSharp left the catalog too. `lum apps` ignores a `MetalSharp.app` it installed earlier, and its state entry, so `list`, `sync` and `status` no longer see either; delete the bundle and the `metalsharp` entry in `apps-state.json` by hand. Its settings, Wine runtime and prefixes in `~/.metalsharp` are the app's own and stay.
+MetalSharp left the catalog too. lum ignores a `MetalSharp.app` it installed earlier, and its state entry; delete the bundle and the `metalsharp` entry in `apps-state.json` by hand. Its settings, Wine runtime and prefixes in `~/.metalsharp` are the app's own and stay.

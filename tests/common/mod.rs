@@ -46,15 +46,33 @@ impl Home {
         calls
     }
 
-    /// Run lum, with nothing of this machine's own environment.
-    pub fn lum(&self, args: &[&str]) -> Assert {
-        Command::cargo_bin("lum")
-            .unwrap()
-            .env_clear()
+    /// lum, with nothing of this machine's own environment and no network.
+    fn command(&self) -> Command {
+        let mut lum = Command::cargo_bin("lum").unwrap();
+        lum.env_clear()
             .env("HOME", self.0.path())
             .env("PATH", self.path("bin"))
             .env("HOMEBREW_PREFIX", self.path("brew"))
-            .args(args)
-            .assert()
+            .env("LUM_APPS_FOREIGN_SCAN_DIRS", "")
+            .env("ALL_PROXY", "http://127.0.0.1:1");
+        lum
     }
+
+    pub fn lum(&self, args: &[&str]) -> Assert {
+        self.command().args(args).assert()
+    }
+
+    /// The line of a group's `list` about an item.
+    pub fn listed(&self, group: &str, name: &str) -> String {
+        listed(self.command(), group, name)
+    }
+}
+
+/// The line of a group's `list` about an item, without the spaces that align it.
+pub fn listed(mut lum: Command, group: &str, name: &str) -> String {
+    let output = lum.args([group, "list"]).output().unwrap();
+    let list = String::from_utf8(output.stdout).unwrap();
+    let line = list.lines().find(|line| line.starts_with(name));
+    let words: Vec<_> = line.expect(&list).split_whitespace().collect();
+    words.join(" ")
 }

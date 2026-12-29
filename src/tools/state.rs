@@ -1,9 +1,9 @@
 use std::{collections::BTreeMap, fs, path::PathBuf, time::SystemTime};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use super::catalog::{ToolSpec, tools};
+use super::catalog::ToolSpec;
 use super::platform::installed_filename;
 use super::version::probe_version;
 
@@ -46,20 +46,6 @@ impl LocalStatus {
         self.runtime_version
             .as_deref()
             .or(self.stored_version.as_deref().filter(|_| self.exists))
-    }
-
-    pub fn installed_at(&self) -> Result<Option<SystemTime>> {
-        Ok(load_state()?
-            .tools
-            .get(&self.spec_name()?)
-            .map(|s| s.installed_at))
-    }
-
-    fn spec_name(&self) -> Result<String> {
-        tools()
-            .find(|s| tool_path(s).ok().as_ref() == Some(&self.path))
-            .map(|s| s.name.to_owned())
-            .context("failed to identify tool status")
     }
 }
 

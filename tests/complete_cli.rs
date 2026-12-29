@@ -25,8 +25,8 @@ fn catalog_names_complete_with_their_descriptions() {
     let config = TempDir::new().unwrap();
     for (line, candidate) in [
         ("lum radio play ", "drone\tRadCap Drone Ambient"),
-        ("lum apps install ", "mgba\tGame Boy Advance emulator"),
-        ("lum fonts uninstall ", "dmca-sans-serif\t"),
+        ("lum packages install ", "mgba\tGame Boy Advance emulator"),
+        ("lum packages uninstall mgba ", "dmca-sans-serif\t"),
         ("lum dotfiles install ", "tern\tTern, a terminal"),
         ("lum env unset ", "baro\tBARO_DB_URL"),
     ] {
@@ -37,7 +37,7 @@ fn catalog_names_complete_with_their_descriptions() {
 #[test]
 fn macos_only_apps_complete_on_macos_only() {
     let config = TempDir::new().unwrap();
-    let output = complete(&config, "lum apps install ")
+    let output = complete(&config, "lum packages install ")
         .get_output()
         .stdout
         .clone();

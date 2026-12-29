@@ -1,5 +1,5 @@
-# `lum zsh install` writes this block anew. The rest of the file is yours, and what comes after the
-# block can change what it sets.
+# `lum dotfiles install zsh` writes this block anew. The rest of the file is yours, and what comes
+# after the block can change what it sets.
 
 # A shell that is not a login shell has not read .zprofile.
 [[ -o login ]] || source "${ZDOTDIR:-$HOME}/.zprofile"

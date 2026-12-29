@@ -69,11 +69,7 @@ fn artifact<'a>(
 
 /// Download, verify and unpack the app, then swap it in. A previous install
 /// stays in place until the new one is complete.
-pub(crate) fn install_app(
-    spec: &AppSpec,
-    build: &Build,
-    artifact: &AppArtifact,
-) -> Result<AppState> {
+pub(crate) fn install_app(spec: &AppSpec, build: &Build, artifact: &AppArtifact) -> Result<()> {
     let root = crate::paths::apps_dir()?;
     fs::create_dir_all(&root).with_context(|| format!("failed to create {}", root.display()))?;
     let target = state::app_path(spec, build)?;
@@ -136,8 +132,7 @@ pub(crate) fn install_app(
         },
     };
     stored.apps.insert(spec.name.to_owned(), app_state);
-    state::save_state(&stored)?;
-    Ok(stored.apps.remove(spec.name).unwrap())
+    state::save_state(&stored)
 }
 
 /// Move `new` to `target`. An existing install moves to `previous` first, and

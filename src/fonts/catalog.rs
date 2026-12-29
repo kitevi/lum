@@ -1,5 +1,3 @@
-use anyhow::Result;
-
 pub(crate) struct FontSpec {
     pub name: &'static str,
     pub description: &'static str,
@@ -8,7 +6,9 @@ pub(crate) struct FontSpec {
     pub excluded_files: &'static [&'static str],
 }
 
-pub(crate) const CATALOG: &[FontSpec] = &[FontSpec {
+pub(crate) const CATALOG: &[FontSpec] = &[DMCA_SANS_SERIF];
+
+pub(crate) const DMCA_SANS_SERIF: FontSpec = FontSpec {
     name: "dmca-sans-serif",
     description: "General-purpose sans serif font metric-compatible with Consolas",
     download_url: "https://typedesign.replit.app/DMCAsansserif9.0-20252.zip",
@@ -27,11 +27,4 @@ pub(crate) const CATALOG: &[FontSpec] = &[FontSpec {
         "TahomaBoldItalic.ttf",
         "TahomaItalic.ttf",
     ],
-}];
-
-pub(crate) fn lookup_font(name: &str) -> Result<&'static FontSpec> {
-    CATALOG
-        .iter()
-        .find(|f| f.name == name)
-        .ok_or_else(|| crate::cli::unknown_name("font", name, CATALOG.iter().map(|f| f.name)))
-}
+};

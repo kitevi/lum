@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::{mpv::MPV, part::Part, tern::TERN};
+use crate::fonts::catalog::FontSpec;
 
 /// An app and its whole configuration. Adding one to lum is adding one of these to `APPS`.
 pub(crate) struct App {
@@ -19,8 +20,11 @@ pub(crate) struct App {
     pub is_config: fn(&Path) -> bool,
     /// What lum puts there, in this order.
     pub parts: &'static [Part],
-    /// A font of `lum fonts` that the configuration names.
-    pub font: Option<&'static str>,
+    /// One of these files and a text in it, by which lum knows its configuration from any other.
+    /// Neither may change, or lum no longer knows what an older one installed.
+    pub mark: (&'static str, &'static str),
+    /// A font that the configuration names.
+    pub font: Option<FontSpec>,
     /// Programs the setup runs, each with what to say when it is not on `PATH`.
     pub programs: &'static [(&'static str, &'static str)],
     /// For an app that keeps its configuration in memory while it runs.
@@ -30,6 +34,8 @@ pub(crate) struct App {
 pub(crate) struct Running {
     /// Have the app read the configuration in its folder again, and say whether it does.
     pub reload: fn(&Path) -> Result<bool>,
+    /// What to say when it does.
+    pub reloaded: &'static str,
     /// What the user can do when it does not.
     pub restart: &'static str,
 }
@@ -42,18 +48,28 @@ pub(crate) fn apps() -> impl Iterator<Item = &'static App> {
         .filter(|app| app.systems.contains(&std::env::consts::OS))
 }
 
-pub(crate) fn lookup(name: &str) -> Result<&'static App> {
-    apps()
-        .find(|app| app.name == name)
-        .ok_or_else(|| crate::cli::unknown_name("app", name, apps().map(|app| app.name)))
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::{Map, Value};
 
     use super::*;
-    use crate::dotfiles::part::Source;
+    use crate::{dotfiles::part::Source, mise};
+
+    #[test]
+    fn lum_knows_its_own_configuration() {
+        for app in APPS.iter().chain([&mise::CONFIG]) {
+            let (file, text) = app.mark;
+            let marked = app.parts.iter().any(|part| {
+                let Source::BuiltIn(files) = &part.source else {
+                    return false;
+                };
+                files
+                    .iter()
+                    .any(|(path, contents)| *path == file && contents.contains(text))
+            });
+            assert!(marked, "{} has no {text:?} in {file}", app.name);
+        }
+    }
 
     #[test]
     fn what_lum_puts_in_place_is_configuration() {

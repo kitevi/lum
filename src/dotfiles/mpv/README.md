@@ -2,7 +2,7 @@
 
 `lum dotfiles install mpv` gives mpv uosc and thumbfast for video, SponsorBlock and a stream cache for YouTube, and for images an image mode with nsxiv's keys and a gallery. How the command works is in [`../README.md`](../README.md).
 
-mpv itself comes from `lum homebrew install` on a Mac and from the package manager elsewhere. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
+mpv itself comes from `lum dotfiles install homebrew` on a Mac and from the package manager elsewhere. Image mode needs mpv 0.40 or newer, the gallery needs ffmpeg and SponsorBlock needs `python3`; lum names those that are not on `PATH`. Linux and macOS only.
 
 ## Config Folder
 

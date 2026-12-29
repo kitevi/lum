@@ -1,5 +1,3 @@
-use anyhow::Result;
-
 pub(crate) struct ToolSpec {
     pub name: &'static str,
     pub binary: &'static str,
@@ -99,12 +97,6 @@ impl ToolSpec {
 /// The catalog on this machine: the tools upstream builds for its OS and CPU.
 pub(crate) fn tools() -> impl Iterator<Item = &'static ToolSpec> {
     CATALOG.iter().filter(|tool| tool.build().is_some())
-}
-
-pub(crate) fn lookup_tool(name: &str) -> Result<&'static ToolSpec> {
-    tools()
-        .find(|tool| tool.name == name)
-        .ok_or_else(|| crate::cli::unknown_name("tool", name, tools().map(|tool| tool.name)))
 }
 
 /// The variable that names a local stand-in for a download: `ARTIFACT` for the release asset,

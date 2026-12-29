@@ -1,5 +1,7 @@
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
+mod common;
+
 use std::{
     fs, io,
     os::unix::fs::PermissionsExt as _,
@@ -7,6 +9,7 @@ use std::{
 };
 
 use assert_cmd::Command;
+use common::listed;
 use predicates::str::contains;
 use tempfile::TempDir;
 
@@ -28,10 +31,13 @@ case "$1" in
 esac
 "#;
 
-/// The PATH is a folder of the test's own, so lum never reaches the VS Code of this machine.
+/// lum with nothing of this machine's own environment. The PATH is a folder of the test's own, so
+/// lum never reaches the VS Code of this machine.
 fn lum_with_env(home: &TempDir) -> Command {
     let mut cmd = Command::cargo_bin("lum").unwrap();
-    cmd.env("XDG_CONFIG_HOME", home.path().join("config"))
+    cmd.env_clear()
+        .env("HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
         .env("XDG_STATE_HOME", home.path().join("state"))
         .env("PATH", home.path().join("path"));
@@ -118,53 +124,31 @@ fn assert_blood_prints(home: &TempDir, store: &'static str) {
 }
 
 #[test]
-fn tools_list_shows_the_catalog() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_env(&home)
-        .args(["tools", "list"])
-        .assert()
-        .success()
-        .stdout(contains("blood"))
-        .stdout(contains("not installed"));
-}
-
-#[test]
-fn tools_rejects_unknown_tools() {
-    let home = TempDir::new().unwrap();
-
-    for command in ["status", "uninstall"] {
-        lum_with_env(&home)
-            .args(["tools", command, "scc"])
-            .assert()
-            .failure()
-            .stderr(contains("unknown tool \"scc\" (available: blood)"));
-    }
-}
-
-#[test]
 fn tools_install_keeps_the_folder_and_links_the_binary() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
 
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success()
-        .stdout(contains("Installed blood 0.0.1"));
+        .stdout(contains(format!(
+            "\u{2713} blood: installed 0.0.1 in {}",
+            binary(&home).display()
+        )));
 
     assert_blood_prints(&home, "std 1");
     lum_with_blood(&home, &archive)
-        .args(["tools", "status", "blood"])
+        .args(["packages", "status", "blood"])
         .assert()
         .success()
-        .stdout(contains("Managed:           yes"))
-        .stdout(contains("Exists:            yes"))
-        .stdout(contains("Installed version: 0.0.1"));
+        .stdout(contains("State:             installed"))
+        .stdout(contains("Installed version: 0.0.1"))
+        .stdout(contains("Latest version:    0.0.1"));
 }
 
 #[test]
-fn tools_update_replaces_the_whole_folder() {
+fn tools_install_by_force_replaces_the_whole_folder() {
     let home = TempDir::new().unwrap();
     let old = write_archive(
         &home,
@@ -177,41 +161,41 @@ fn tools_update_replaces_the_whole_folder() {
     );
     let new = write_blood(&home, "new.tar.gz", "std 2");
     lum_with_blood(&home, &old)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success();
 
     lum_with_blood(&home, &new)
-        .args(["tools", "update", "blood"])
+        .args(["packages", "update", "blood"])
         .assert()
         .success()
-        .stdout(contains("already up to date"));
+        .stdout(contains("\u{2022} blood: up to date"));
     assert_blood_prints(&home, "std 1");
 
     lum_with_blood(&home, &new)
-        .args(["tools", "update", "blood", "--force"])
+        .args(["packages", "install", "blood", "--force"])
         .assert()
         .success()
-        .stdout(contains("Updated blood"));
+        .stdout(contains("\u{2713} blood: updated 0.0.1 -> 0.0.1"));
     assert_blood_prints(&home, "std 2");
     assert!(!folder(&home).join("share").exists());
 }
 
 #[test]
-fn tools_update_that_fails_keeps_the_previous_version() {
+fn tools_install_that_fails_keeps_the_previous_version() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
     let broken = write_archive(&home, "broken.tar.gz", &[("std-store/sysroot.k2", "std 2")]);
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success();
 
     lum_with_blood(&home, &broken)
-        .args(["tools", "update", "blood", "--force"])
+        .args(["packages", "install", "blood", "--force"])
         .assert()
         .failure()
-        .stderr(contains("blood is not in broken.tar.gz"));
+        .stderr(contains("blood: blood is not in broken.tar.gz"));
 
     assert_blood_prints(&home, "std 1");
     let left = fs::read_dir(folder(&home).parent().unwrap()).unwrap();
@@ -223,13 +207,13 @@ fn tools_install_verifies_pinned_checksum_for_same_release() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success();
 
     write_blood(&home, "blood.tar.gz", "tampered");
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood", "--force"])
+        .args(["packages", "install", "blood", "--force"])
         .assert()
         .failure()
         .stderr(contains("checksum mismatch"));
@@ -237,51 +221,61 @@ fn tools_install_verifies_pinned_checksum_for_same_release() {
 }
 
 #[test]
-fn tools_sync_reinstalls_a_missing_tool_and_then_has_nothing_to_do() {
+fn tools_update_brings_back_a_missing_tool_and_then_has_nothing_to_do() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
-    lum_with_blood(&home, &archive)
-        .args(["tools", "sync"])
-        .assert()
-        .success()
-        .stdout(contains("1 installed, 0 updated, 0 up to date"));
+    let update = || {
+        lum_with_blood(&home, &archive)
+            .args(["packages", "update"])
+            .assert()
+            .success()
+    };
+    assert!(
+        listed(lum_with_env(&home), "packages", "blood").starts_with("blood tool not installed - ")
+    );
+    update().stdout("");
+    assert!(!folder(&home).exists());
 
+    lum_with_blood(&home, &archive)
+        .args(["packages", "install", "blood"])
+        .assert()
+        .success();
+    assert!(
+        listed(lum_with_env(&home), "packages", "blood").starts_with("blood tool installed 0.0.1 ")
+    );
     fs::remove_dir_all(folder(&home)).unwrap();
-    lum_with_blood(&home, &archive)
-        .args(["tools", "sync"])
-        .assert()
-        .success()
-        .stdout(contains("1 installed, 0 updated, 0 up to date"));
-    assert_blood_prints(&home, "std 1");
+    assert!(listed(lum_with_env(&home), "packages", "blood").starts_with("blood tool missing - "));
 
-    lum_with_blood(&home, &archive)
-        .args(["tools", "sync"])
-        .assert()
-        .success()
-        .stdout(contains("0 installed, 0 updated, 1 up to date"));
+    update().stdout(contains("\u{2713} blood: installed 0.0.1 in"));
+    assert_blood_prints(&home, "std 1");
+    update().stdout(contains("\u{2022} blood: up to date"));
 }
 
 #[test]
-fn tools_leaves_an_unmanaged_binary_alone_without_force() {
+fn tools_leave_an_unmanaged_binary_alone_without_force() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
     fs::create_dir_all(binary(&home).parent().unwrap()).unwrap();
     fs::write(binary(&home), "manual").unwrap();
+    assert!(
+        listed(lum_with_env(&home), "packages", "blood").starts_with("blood tool unmanaged - ")
+    );
 
+    for command in ["install", "update", "uninstall"] {
+        lum_with_blood(&home, &archive)
+            .args(["packages", command, "blood"])
+            .assert()
+            .failure()
+            .stderr(contains("lum "));
+    }
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "update"])
         .assert()
-        .failure()
-        .stderr(contains("not managed by lum"));
-    lum_with_blood(&home, &archive)
-        .args(["tools", "sync"])
-        .assert()
-        .success()
-        .stdout(contains("unmanaged at"));
+        .success();
     assert_eq!(fs::read_to_string(binary(&home)).unwrap(), "manual");
 
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood", "--force"])
+        .args(["packages", "install", "blood", "--force"])
         .assert()
         .success();
     assert_blood_prints(&home, "std 1");
@@ -292,23 +286,25 @@ fn tools_uninstall_removes_the_link_and_the_folder() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success();
 
     lum_with_env(&home)
-        .args(["tools", "uninstall", "blood"])
+        .args(["packages", "uninstall", "blood"])
         .assert()
         .success()
-        .stdout(contains("Uninstalled blood"));
+        .stdout(contains(format!(
+            "\u{2713} blood: deleted {} and {}",
+            binary(&home).display(),
+            folder(&home).display()
+        )));
 
     assert!(fs::symlink_metadata(binary(&home)).is_err());
     assert!(!folder(&home).exists());
-    lum_with_env(&home)
-        .args(["tools", "list"])
-        .assert()
-        .success()
-        .stdout(contains("not installed"));
+    assert!(
+        listed(lum_with_env(&home), "packages", "blood").starts_with("blood tool not installed - ")
+    );
 }
 
 const MANIFEST: &str =
@@ -322,10 +318,10 @@ fn tools_install_gives_vs_code_the_extension_in_the_version_of_the_tool() {
     write_extension(&home, MANIFEST);
 
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success()
-        .stdout(contains("VS Code extension: installed 0.0.1"));
+        .stdout(contains("blood: installed its VS Code extension 0.0.1"));
 
     let (mut vsix, manifest) = packaged(&home);
     assert_eq!(manifest["version"], "0.0.1");
@@ -337,7 +333,7 @@ fn tools_install_gives_vs_code_the_extension_in_the_version_of_the_tool() {
     assert!(io::read_to_string(icon).unwrap().starts_with("<svg"));
 
     lum_with_blood(&home, &archive)
-        .args(["tools", "status", "blood"])
+        .args(["packages", "status", "blood"])
         .assert()
         .success()
         .stdout(contains("VS Code extension: installed (0.0.1)"));
@@ -351,38 +347,40 @@ fn tools_leave_the_extension_an_icon_of_its_own() {
     let manifest = r#"{"name":"blood","publisher":"anomalyco","icon":"own.png"}"#;
     write_extension(&home, manifest);
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success();
     assert_eq!(packaged(&home).1["icon"], "own.png");
 }
 
 #[test]
-fn tools_sync_adds_the_extension_to_a_tool_that_is_up_to_date() {
+fn tools_update_adds_the_extension_to_a_tool_that_is_up_to_date() {
     let home = TempDir::new().unwrap();
     let archive = write_blood(&home, "blood.tar.gz", "std 1");
     write_extension(&home, MANIFEST);
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success()
-        .stdout(contains("VS Code extension: skipped"));
+        .stdout(contains("Its VS Code extension is left out: "));
 
     write_code(&home, "");
     lum_with_blood(&home, &archive)
-        .args(["tools", "sync", "--dry-run"])
+        .args(["packages", "update", "blood", "--dry-run"])
         .assert()
         .success()
-        .stdout(contains("VS Code extension: would install 0.0.1"));
+        .stdout("\u{2022} blood: would install its VS Code extension 0.0.1\n");
     assert_eq!(extensions(&home), "");
 
-    for outcome in ["installed 0.0.1", "up to date (0.0.1)"] {
+    for outcome in [
+        "\u{2713} blood: installed its VS Code extension 0.0.1\n",
+        "\u{2022} blood: up to date\n",
+    ] {
         lum_with_blood(&home, &archive)
-            .args(["tools", "sync"])
+            .args(["packages", "update", "blood"])
             .assert()
             .success()
-            .stdout(contains(format!("VS Code extension: {outcome}")))
-            .stdout(contains("0 installed, 0 updated, 1 up to date"));
+            .stdout(outcome);
     }
 }
 
@@ -393,15 +391,16 @@ fn tools_update_an_older_extension_and_leave_a_newer_one_alone() {
     write_extension(&home, MANIFEST);
     write_code(&home, "anomalyco.blood@0.0.0\n");
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success()
-        .stdout(contains("VS Code extension: updated 0.0.0 -> 0.0.1"));
+        .stdout(contains("updated its VS Code extension 0.0.0 -> 0.0.1"))
+        .stdout(contains("  Open VS Code windows keep the old one"));
 
     write_code(&home, "anomalyco.blood@0.1.0\n");
-    for command in ["update", "uninstall"] {
+    for command in ["install", "update", "uninstall"] {
         lum_with_blood(&home, &archive)
-            .args(["tools", command, "blood"])
+            .args(["packages", command, "blood"])
             .assert()
             .success()
             .stdout(contains("0.1.0 is newer than 0.0.1 and stays"));
@@ -409,10 +408,10 @@ fn tools_update_an_older_extension_and_leave_a_newer_one_alone() {
     }
 
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood", "--force"])
+        .args(["packages", "install", "blood", "--force"])
         .assert()
         .success()
-        .stdout(contains("VS Code extension: updated 0.1.0 -> 0.0.1"));
+        .stdout(contains("updated its VS Code extension 0.1.0 -> 0.0.1"));
     assert_eq!(extensions(&home), "anomalyco.blood@0.0.1\n");
 }
 
@@ -434,10 +433,10 @@ fn tools_install_without_an_extension_that_lum_cannot_package() {
         write_extension(&home, manifest);
 
         lum_with_blood(&home, &archive)
-            .args(["tools", "install", "blood"])
+            .args(["packages", "install", "blood"])
             .assert()
             .success()
-            .stdout(contains("Installed blood 0.0.1"))
+            .stdout(contains("blood: installed 0.0.1 in"))
             .stderr(contains(reason));
         assert_blood_prints(&home, "std 1");
         assert_eq!(extensions(&home), "");
@@ -451,15 +450,15 @@ fn tools_uninstall_removes_the_extension() {
     write_code(&home, "");
     write_extension(&home, MANIFEST);
     lum_with_blood(&home, &archive)
-        .args(["tools", "install", "blood"])
+        .args(["packages", "install", "blood"])
         .assert()
         .success();
     assert_eq!(extensions(&home), "anomalyco.blood@0.0.1\n");
 
     lum_with_env(&home)
-        .args(["tools", "uninstall", "blood"])
+        .args(["packages", "uninstall", "blood"])
         .assert()
         .success()
-        .stdout(contains("VS Code extension: removed"));
+        .stdout(contains("blood: uninstalled its VS Code extension"));
     assert_eq!(extensions(&home), "");
 }

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 
 use super::repository::Repository;
@@ -76,8 +76,8 @@ impl Part {
         self.paths().iter().any(|own| path.starts_with(own))
     }
 
-    /// What the part should be, for which a repository is downloaded.
-    pub fn wanted(&self) -> Result<Wanted> {
+    /// What the part should be. That of a repository is downloaded, or fails without `fetch`.
+    pub fn wanted(&self, fetch: bool) -> Result<Wanted> {
         match &self.source {
             Source::BuiltIn(files) => Ok(Wanted {
                 files: files
@@ -86,7 +86,10 @@ impl Part {
                     .collect(),
                 commit: None,
             }),
-            Source::Repository(repository) => repository.fetch(),
+            Source::Repository(repository) => {
+                ensure!(fetch, "not fetched");
+                repository.fetch()
+            }
         }
     }
 

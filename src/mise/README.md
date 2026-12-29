@@ -1,22 +1,21 @@
-# Mise Subcommand
+# mise
 
-`lum mise install` makes [mise](https://mise.jdx.dev) match lum's list of runtimes and command-line tools, `config/config.toml`. It installs what is missing and uninstalls everything else without asking. A second run changes nothing. It runs on Linux, macOS and Windows. Why it works this way is in ADR-0051.
+`lum dotfiles install mise` makes [mise](https://mise.jdx.dev) match lum's list of runtimes and command-line tools, `config/config.toml`. It installs what is missing and uninstalls everything else without asking. A second run changes nothing. It runs on Linux, macOS and Windows. Why it works this way is in ADR-0053.
 
-mise itself comes from `lum homebrew install` on a Mac and from the package manager elsewhere. Without it lum changes nothing and fails.
+mise itself comes from `lum dotfiles install homebrew` on a Mac and from the package manager elsewhere. Without it lum changes nothing and fails.
 
-## CLI Shape
+## What the Commands Do
 
-```sh
-lum mise install [--dry-run]
-```
+The commands are those of [`lum dotfiles`](../items/README.md). `install` does this in order and stops at the first step that fails:
 
-`install` does this in order and stops at the first step that fails:
-
-1. mise's config folder gets the list, and everything else in it is deleted. The code is that of [`lum dotfiles`](../dotfiles/README.md). The folder is `$MISE_CONFIG_DIR`, else `mise` in `$XDG_CONFIG_HOME` or `~/.config`, on Windows too.
-2. `mise install` installs what is missing. What is there already stays at its version; `upd` in [lum's zsh block](../zsh/README.md) updates it.
+1. mise's config folder gets the list, and everything else in it is deleted. The code is that of [mpv's and Tern's](../dotfiles/README.md). The folder is `$MISE_CONFIG_DIR`, else `mise` in `$XDG_CONFIG_HOME` or `~/.config`, on Windows too.
+2. `mise install` installs what is missing. What is there already stays at its version.
 3. `mise prune` uninstalls what is not on the list.
 
-`--dry-run` prints what each step would do, and changes nothing.
+- `update` runs `mise upgrade` before step 3, which takes every tool to its newest version. So does `upd` in [lum's zsh block](../zsh/README.md).
+- `status` and `--dry-run` print what each step would do, and change nothing.
+- `list` has mise say whether something on the list is missing. It does not tell what else is there.
+- `uninstall` deletes the list and has mise uninstall what was on it. It refuses when the list is not lum's.
 
 ## What Is Uninstalled
 
@@ -24,7 +23,7 @@ Every tool and version that is not on the list, those that `mise use -g` added i
 
 ## Changing the List
 
-Change `config/config.toml`, run `cargo local-install`, then `lum mise install`. The list is public. `os` keeps a tool to the systems that have it.
+Change `config/config.toml`, run `cargo local-install`, then `lum dotfiles install mise`. The list is public. `os` keeps a tool to the systems that have it.
 
 Every tool is at its latest version, and mise takes one as soon as it is out. A few come in a way of their own:
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Replaces `lum mpv` and `lum tern`, whose ADR-0039 and ADR-0048 are gone. Builds on ADR-0034, which shapes the commands. ADR-0026 and ADR-0027, which own single settings and leave the rest of an app's files to the user, go on for `lum apps` and do not hold here. mise's config folder goes by the same rule under `lum mise`, and zsh's files, which the user has a part of, do not (ADR-0051).
+Accepted. Replaces `lum mpv` and `lum tern`, whose ADR-0039 and ADR-0048 are gone. Builds on ADR-0034, which shapes the commands. ADR-0026 and ADR-0027, which own single settings and leave the rest of an app's files to the user, go on for `lum apps` and do not hold here. mise's config folder goes by the same rule, and zsh's files, which the user has a part of, do not (ADR-0053).
 
 ## Context
 
@@ -19,7 +19,7 @@ There is no user's part. Both setups are only ever changed in lum, and are meant
 - **`uninstall` deletes all configuration too**, for the app's defaults. What was there before lum is gone, so there is nothing else to go back to.
 - **lum keeps no record.** It has its own files, fetches the others, and compares both with what is there.
 - **lum carries its own files**, in `config/` as they lie in the app's folder. A repository of dotfiles would be one more thing to keep, and to fetch.
-- **Others' code is fetched, always at the newest commit** of the default branch. A pinned one would hold every fix back until someone changes lum. Releases are no alternative: of the five repositories only uosc's has any. So every `install` is an update, and there is no command for that.
+- **Others' code is fetched, always at the newest commit** of the default branch. A pinned one would hold every fix back until someone changes lum. Releases are no alternative: of the five repositories only uosc's has any. So every `install` is an update.
 - **It comes as GitHub's archive of `HEAD`**, and lum takes only the files the catalog lists. That needs neither `git` nor GitHub's API, which allows 60 requests an hour, and lum's repository holds none of the code.
 - **Nothing changes until everything is fetched**, so without the network an install of mpv fails and leaves the folder as it is. `status` goes by the newest commits too, and says `unknown` of what it cannot fetch.
 - **A link is deleted, not followed**, or lum would change files outside the folder. The config folder itself may be one.

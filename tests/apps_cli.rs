@@ -1,5 +1,7 @@
 #![cfg(target_os = "linux")]
 
+mod common;
+
 use std::{
     fs,
     io::Cursor,
@@ -9,6 +11,7 @@ use std::{
 
 use assert_cmd::Command;
 use backhand::{FilesystemCompressor, FilesystemWriter, NodeHeader, compression::Compressor};
+use common::listed;
 use predicates::prelude::*;
 use predicates::str::contains;
 use tempfile::TempDir;
@@ -87,21 +90,22 @@ fn write_fixture_appimage(home: &TempDir) -> PathBuf {
     write_appimage(home, &MGBA)
 }
 
+/// lum with nothing of this machine's own environment, and no other program on its PATH.
 fn lum(home: &TempDir) -> Command {
     let mut cmd = Command::cargo_bin("lum").unwrap();
-    cmd.env("XDG_CONFIG_HOME", home.path().join("config"))
+    cmd.env_clear()
+        .env("HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
         .env("XDG_STATE_HOME", home.path().join("state"))
         .env("LUM_APPS_DIR", home.path().join("apps"))
         // Apps running on the machine that runs the tests must not count.
         .env("LUM_APPS_TEST_PROCESS_MGBA", "lum-test-absent")
-        .env("LUM_APPS_TEST_PROCESS_SNES9X", "lum-test-absent")
-        .env_remove("LUM_APPS_TEST_ARTIFACT_MGBA")
-        .env_remove("LUM_APPS_TEST_ARTIFACT_SNES9X");
+        .env("LUM_APPS_TEST_PROCESS_SNES9X", "lum-test-absent");
     cmd
 }
 
-/// lum whose `status` takes the latest version from a fixture name instead of GitHub.
+/// lum whose `status` takes the latest version from a fixture's name instead of GitHub.
 fn lum_offline(home: &TempDir) -> Command {
     let mut cmd = lum(home);
     cmd.env("LUM_APPS_TEST_ARTIFACT_MGBA", "mgba.AppImage")
@@ -188,19 +192,24 @@ fn seed_managed_install(home: &TempDir, version: &str) -> PathBuf {
 }
 
 #[test]
-fn list_shows_the_catalog_with_settings_state() {
+fn list_tells_how_an_app_stands() {
     let home = TempDir::new().unwrap();
+    assert_eq!(
+        listed(lum(&home), "packages", "mgba"),
+        "mgba app not installed - Game Boy Advance emulator"
+    );
 
-    lum(&home)
-        .args(["apps", "list"])
-        .assert()
-        .success()
-        .stdout(contains("mgba"))
-        .stdout(contains("not installed"))
-        .stdout(contains("1 to apply"))
-        .stdout(contains("Game Boy Advance emulator"))
-        .stdout(contains("snes9x"))
-        .stdout(contains("Super Nintendo emulator"));
+    let app = seed_managed_install(&home, "0.9");
+    write_config(&home, "[ports.qt]\nupdateAutoCheck=0\n");
+    assert!(listed(lum(&home), "packages", "mgba").starts_with("mgba app installed 0.9 "));
+    write_config(&home, "[ports.qt]\nupdateAutoCheck=1\n");
+    assert!(listed(lum(&home), "packages", "mgba").starts_with("mgba app outdated 0.9 "));
+    fs::remove_dir_all(&app).unwrap();
+    assert!(listed(lum(&home), "packages", "mgba").starts_with("mgba app missing - "));
+
+    fs::remove_file(state_file(&home)).unwrap();
+    fs::create_dir_all(&app).unwrap();
+    assert!(listed(lum(&home), "packages", "mgba").starts_with("mgba app unmanaged - "));
 }
 
 #[test]
@@ -208,15 +217,15 @@ fn macos_only_apps_do_not_show_up() {
     let home = TempDir::new().unwrap();
 
     lum(&home)
-        .args(["apps", "list"])
+        .args(["packages", "list"])
         .assert()
         .success()
         .stdout(contains("octomac").not());
     lum(&home)
-        .args(["apps", "install", "octomac"])
+        .args(["packages", "install", "octomac"])
         .assert()
         .failure()
-        .stderr(contains("unknown app \"octomac\""));
+        .stderr(contains("unknown name \"octomac\""));
 }
 
 #[test]
@@ -224,11 +233,12 @@ fn status_reports_a_missing_app_and_its_settings() {
     let home = TempDir::new().unwrap();
 
     lum_offline(&home)
-        .args(["apps", "status", "mgba"])
+        .args(["packages", "status", "mgba"])
         .assert()
         .success()
-        .stdout(contains("Managed:           no"))
-        .stdout(contains("Exists:            no"))
+        .stdout(contains("State:             not installed"))
+        .stdout(contains("Installed version: -"))
+        .stdout(contains("Latest version:    test"))
         .stdout(contains(format!(
             "Launcher:          {}",
             desktop_entry(&home).display()
@@ -242,24 +252,12 @@ fn status_reports_a_missing_app_and_its_settings() {
 }
 
 #[test]
-fn status_rejects_unknown_apps_and_lists_available() {
-    let home = TempDir::new().unwrap();
-
-    lum_offline(&home)
-        .args(["apps", "status", "wat"])
-        .assert()
-        .failure()
-        .stderr(contains("unknown app \"wat\""))
-        .stderr(contains("mgba"));
-}
-
-#[test]
 fn apps_install_into_the_xdg_data_folder_by_default() {
     let home = TempDir::new().unwrap();
 
     lum_offline(&home)
         .env_remove("LUM_APPS_DIR")
-        .args(["apps", "status", "mgba"])
+        .args(["packages", "status", "mgba"])
         .assert()
         .success()
         .stdout(contains(format!(
@@ -274,11 +272,14 @@ fn install_unpacks_the_appimage_and_adds_a_desktop_entry() {
     let appimage = write_fixture_appimage(&home);
 
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .success()
-        .stdout(contains("\u{2713} Installed mgba test"))
-        .stdout(contains("\u{2713} Set 1 setting in"));
+        .stdout(contains(format!(
+            "\u{2713} mgba: installed test in {}",
+            app_dir(&home).display()
+        )))
+        .stdout(contains("\u{2713} mgba: set 1 setting in"));
 
     let app = app_dir(&home);
     let program = app.join("usr/bin/mgba-qt");
@@ -318,10 +319,10 @@ fn install_unpacks_the_appimage_and_adds_a_desktop_entry() {
     assert_eq!(names, ["mgba"]);
 
     lum_offline(&home)
-        .args(["apps", "status", "mgba"])
+        .args(["packages", "status", "mgba"])
         .assert()
         .success()
-        .stdout(contains("Managed:           yes"))
+        .stdout(contains("State:             installed"))
         .stdout(contains("Installed version: test"))
         .stdout(contains("Settings:          in sync"));
 }
@@ -336,7 +337,7 @@ fn install_sets_owned_settings_and_keeps_the_rest() {
     let appimage = write_fixture_appimage(&home);
 
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .success();
 
@@ -360,10 +361,10 @@ fn install_refuses_while_mgba_runs() {
 
     lum_with_fixture(&home, &appimage)
         .env("LUM_APPS_TEST_PROCESS_MGBA", running)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .failure()
-        .stderr(contains("mgba is running; quit it and try again"));
+        .stderr(contains("mgba: it is running; quit it and try again"));
 
     assert!(!app_dir(&home).exists());
     assert!(!config_file(&home).exists());
@@ -375,13 +376,13 @@ fn install_verifies_the_pinned_checksum_for_the_same_release() {
     let appimage = write_fixture_appimage(&home);
 
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .success();
 
     fs::write(&appimage, "tampered").unwrap();
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba", "--force"])
+        .args(["packages", "install", "mgba", "--force"])
         .assert()
         .failure()
         .stderr(contains("checksum mismatch"));
@@ -399,7 +400,7 @@ fn install_says_why_an_appimage_cannot_be_unpacked() {
     fs::write(&appimage, image).unwrap();
 
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .failure()
         .stderr(contains("failed to unpack"))
@@ -416,10 +417,10 @@ fn install_refuses_an_unmanaged_folder_without_force() {
     fs::write(app.join("marker"), "manual").unwrap();
 
     lum(&home)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .failure()
-        .stderr(contains("not managed by lum"));
+        .stderr(contains("`lum packages install mgba --force` replaces it"));
 
     assert_eq!(fs::read_to_string(app.join("marker")).unwrap(), "manual");
 }
@@ -433,7 +434,7 @@ fn install_force_takes_over_an_unmanaged_folder() {
     let appimage = write_fixture_appimage(&home);
 
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba", "--force"])
+        .args(["packages", "install", "mgba", "--force"])
         .assert()
         .success();
 
@@ -442,157 +443,107 @@ fn install_force_takes_over_an_unmanaged_folder() {
 }
 
 #[test]
-fn install_refuses_when_already_installed() {
+fn a_second_install_only_puts_settings_back() {
     let home = TempDir::new().unwrap();
     let appimage = write_fixture_appimage(&home);
+    let install = |args: &[&str]| {
+        lum_with_fixture(&home, &appimage)
+            .args(["packages", "install", "mgba"])
+            .args(args)
+            .assert()
+            .success()
+    };
+    install(&[]);
+    fs::write(app_dir(&home).join("marker"), "old").unwrap();
+    install(&[]).stdout("\u{2022} mgba: up to date\n");
 
-    lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
-        .assert()
-        .success();
+    write_config(&home, "[ports.qt]\nupdateAutoCheck=1\nfastForwardRatio=3\n");
+    let settings = format!("1 setting in {}\n", config_file(&home).display());
+    install(&["--dry-run"]).stdout(format!(
+        "\u{2022} mgba: would set {settings}    [ports.qt] updateAutoCheck: 1 -> 0\n"
+    ));
+    install(&[]).stdout(format!("\u{2713} mgba: set {settings}"));
+    let config = fs::read_to_string(config_file(&home)).unwrap();
+    assert!(config.contains("updateAutoCheck=0\n"), "{config}");
+    assert!(config.contains("fastForwardRatio=3\n"), "{config}");
+    assert!(app_dir(&home).join("marker").exists());
 
-    lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
-        .assert()
-        .failure()
-        .stderr(contains("already installed"));
+    install(&["--force"]).stdout(contains("\u{2713} mgba: updated test -> test"));
+    assert!(!app_dir(&home).join("marker").exists());
 }
 
 #[test]
-fn update_requires_an_install() {
-    let home = TempDir::new().unwrap();
-
-    lum(&home)
-        .args(["apps", "update", "mgba"])
-        .assert()
-        .failure()
-        .stderr(contains("not installed"))
-        .stderr(contains("lum apps install mgba"));
-}
-
-#[test]
-fn update_replaces_an_older_install() {
+fn update_replaces_an_older_install_and_brings_back_a_missing_one() {
     let home = TempDir::new().unwrap();
     let app = seed_managed_install(&home, "0.9");
     let appimage = write_fixture_appimage(&home);
-
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "update", "mgba"])
+        .args(["packages", "update", "mgba"])
         .assert()
         .success()
-        .stdout(contains("\u{2713} Updated mgba 0.9 -> test"));
-
+        .stdout(contains("\u{2713} mgba: updated 0.9 -> test"));
     assert!(!app.join("marker").exists());
     assert!(app.join("usr/bin/mgba-qt").exists());
-    lum_offline(&home)
-        .args(["apps", "status", "mgba"])
+
+    fs::remove_dir_all(&app).unwrap();
+    lum_with_fixture(&home, &appimage)
+        .args(["packages", "update", "mgba"])
         .assert()
         .success()
-        .stdout(contains("Installed version: test"));
+        .stdout(contains("\u{2713} mgba: installed test"));
+    assert!(app.join("usr/bin/mgba-qt").exists());
 }
 
 #[test]
-fn update_reapplies_settings_when_up_to_date() {
+fn update_leaves_alone_what_lum_did_not_install() {
     let home = TempDir::new().unwrap();
-    let appimage = write_fixture_appimage(&home);
-    lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
+    let app = app_dir(&home);
+    fs::create_dir_all(&app).unwrap();
+    fs::write(app.join("marker"), "manual").unwrap();
+    for app in ["mgba", "snes9x"] {
+        lum_with_catalog(&home)
+            .args(["packages", "update", app])
+            .assert()
+            .failure()
+            .stderr(contains(format!("{app}: lum has not installed it")));
+    }
+    lum_with_catalog(&home)
+        .args(["packages", "update"])
         .assert()
         .success();
-    write_config(&home, "[ports.qt]\nupdateAutoCheck=1\n");
-
-    lum_with_fixture(&home, &appimage)
-        .args(["apps", "update", "mgba"])
-        .assert()
-        .success()
-        .stdout(contains("mgba is already up to date (test)"))
-        .stdout(contains("\u{2713} Set 1 setting in"));
-
-    let config = fs::read_to_string(config_file(&home)).unwrap();
-    assert!(config.contains("updateAutoCheck=0\n"), "{config}");
-
-    lum_with_fixture(&home, &appimage)
-        .args(["apps", "update", "mgba", "--force"])
-        .assert()
-        .success()
-        .stdout(contains("\u{2713} Updated mgba test -> test"));
+    assert_eq!(fs::read_to_string(app.join("marker")).unwrap(), "manual");
+    assert!(!home.path().join("apps").join("snes9x").exists());
 }
 
 #[test]
-fn sync_dry_run_changes_nothing() {
+fn a_dry_run_changes_nothing() {
     let home = TempDir::new().unwrap();
 
     lum_with_catalog(&home)
-        .args(["apps", "sync", "--dry-run"])
+        .args(["packages", "install", "mgba", "snes9x", "--dry-run"])
         .assert()
         .success()
-        .stdout(contains("\u{2022} mgba: would install test"))
+        .stdout(contains("\u{2022} mgba: would install test in"))
         .stdout(contains("\u{2022} mgba: would set 1 setting in"))
         .stdout(contains("[ports.qt] updateAutoCheck: (unset) -> 0"))
-        .stdout(contains("\u{2022} snes9x: would install test"));
+        .stdout(contains("\u{2022} snes9x: would install test in"));
 
     assert!(!app_dir(&home).exists());
     assert!(!home.path().join("apps").join("snes9x").exists());
     assert!(!state_file(&home).exists());
     assert!(!config_file(&home).exists());
     assert!(!desktop_entry(&home).exists());
-}
 
-#[test]
-fn sync_installs_then_repairs_drifted_settings() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_catalog(&home)
-        .args(["apps", "sync"])
+    let app = seed_managed_install(&home, "0.9");
+    lum(&home)
+        .args(["packages", "uninstall", "mgba", "--dry-run"])
         .assert()
         .success()
-        .stdout(contains("\u{2022} mgba: installing test... done"))
-        .stdout(contains("\u{2022} mgba: set 1 setting in"))
-        .stdout(contains("\u{2022} snes9x: installing test... done"))
-        .stdout(contains(
-            "Summary: 2 installed, 0 updated, 0 up to date, 1 configured, 0 skipped",
-        ));
-
-    write_config(&home, "[ports.qt]\nupdateAutoCheck=1\nfastForwardRatio=3\n");
-    lum_with_catalog(&home)
-        .args(["apps", "sync"])
-        .assert()
-        .success()
-        .stdout(contains("\u{2022} mgba: up to date (test)"))
-        .stdout(contains("\u{2022} snes9x: up to date (test)"))
-        .stdout(contains(
-            "Summary: 0 installed, 0 updated, 2 up to date, 1 configured, 0 skipped",
-        ));
-    let config = fs::read_to_string(config_file(&home)).unwrap();
-    assert!(config.contains("updateAutoCheck=0\n"), "{config}");
-    assert!(config.contains("fastForwardRatio=3\n"), "{config}");
-
-    lum_with_catalog(&home)
-        .args(["apps", "sync"])
-        .assert()
-        .success()
-        .stdout(contains(
-            "Summary: 0 installed, 0 updated, 2 up to date, 0 configured, 0 skipped",
-        ));
-}
-
-#[test]
-fn sync_skips_an_unmanaged_folder_without_touching_it() {
-    let home = TempDir::new().unwrap();
-    let app = app_dir(&home);
-    fs::create_dir_all(&app).unwrap();
-    fs::write(app.join("marker"), "manual").unwrap();
-
-    lum_with_catalog(&home)
-        .args(["apps", "sync"])
-        .assert()
-        .success()
-        .stdout(contains("--force"))
-        .stdout(contains(
-            "Summary: 1 installed, 0 updated, 0 up to date, 0 configured, 1 skipped",
-        ));
-
-    assert_eq!(fs::read_to_string(app.join("marker")).unwrap(), "manual");
+        .stdout(contains(format!(
+            "\u{2022} mgba: would delete {}",
+            app.display()
+        )));
+    assert!(app.join("marker").exists() && state_file(&home).exists());
 }
 
 #[test]
@@ -600,15 +551,18 @@ fn uninstall_removes_the_app_and_launcher_but_keeps_settings() {
     let home = TempDir::new().unwrap();
     let appimage = write_fixture_appimage(&home);
     lum_with_fixture(&home, &appimage)
-        .args(["apps", "install", "mgba"])
+        .args(["packages", "install", "mgba"])
         .assert()
         .success();
 
     lum(&home)
-        .args(["apps", "uninstall", "mgba"])
+        .args(["packages", "uninstall", "mgba"])
         .assert()
         .success()
-        .stdout(contains("\u{2713} Uninstalled mgba from"))
+        .stdout(contains(format!(
+            "\u{2713} mgba: deleted {}",
+            app_dir(&home).display()
+        )))
         .stdout(contains(format!(
             "Its settings stay in {}",
             config_file(&home).display()
@@ -618,10 +572,10 @@ fn uninstall_removes_the_app_and_launcher_but_keeps_settings() {
     assert!(!desktop_entry(&home).exists());
     assert!(config_file(&home).exists());
     lum_offline(&home)
-        .args(["apps", "status", "mgba"])
+        .args(["packages", "status", "mgba"])
         .assert()
         .success()
-        .stdout(contains("Managed:           no"));
+        .stdout(contains("State:             not installed"));
 }
 
 #[test]
@@ -629,22 +583,10 @@ fn uninstall_requires_an_install() {
     let home = TempDir::new().unwrap();
 
     lum(&home)
-        .args(["apps", "uninstall", "mgba"])
+        .args(["packages", "uninstall", "mgba"])
         .assert()
         .failure()
-        .stderr(contains("mgba is not installed by lum"));
-}
-
-#[test]
-fn status_shows_installed_and_latest_versions() {
-    let home = TempDir::new().unwrap();
-
-    lum_offline(&home)
-        .args(["apps", "status", "mgba"])
-        .assert()
-        .success()
-        .stdout(contains("Installed version: unknown"))
-        .stdout(contains("Latest version:    test"));
+        .stderr(contains("mgba: lum has not installed it"));
 }
 
 #[test]
@@ -654,13 +596,13 @@ fn snes9x_installs_its_appimage_with_its_own_desktop_entry() {
 
     lum(&home)
         .env("LUM_APPS_TEST_ARTIFACT_SNES9X", &appimage)
-        .args(["apps", "install", "snes9x"])
+        .args(["packages", "install", "snes9x"])
         .assert()
         .success()
-        .stdout(contains("\u{2713} Installed snes9x test"))
-        .stdout(contains("Note: Snes9x needs glibmm 2.4 from the system"))
+        .stdout(contains("\u{2713} snes9x: installed test"))
+        .stdout(contains("  Snes9x needs glibmm 2.4 from the system"))
         // On Linux snes9x saves beside each ROM already; lum sets nothing.
-        .stdout(contains("Set ").not());
+        .stdout(contains("snes9x: set").not());
 
     let app = home.path().join("apps").join("snes9x");
     assert!(app.join("usr/bin/snes9x-gtk").is_file());
@@ -685,10 +627,10 @@ fn snes9x_installs_its_appimage_with_its_own_desktop_entry() {
     );
 
     lum_offline(&home)
-        .args(["apps", "status", "snes9x"])
+        .args(["packages", "status", "snes9x"])
         .assert()
         .success()
-        .stdout(contains("Managed:           yes"))
+        .stdout(contains("State:             installed"))
         .stdout(contains("Settings").not());
 }
 
@@ -701,8 +643,8 @@ fn snes9x_refuses_while_it_runs() {
     lum(&home)
         .env("LUM_APPS_TEST_ARTIFACT_SNES9X", &appimage)
         .env("LUM_APPS_TEST_PROCESS_SNES9X", exe.file_name().unwrap())
-        .args(["apps", "install", "snes9x"])
+        .args(["packages", "install", "snes9x"])
         .assert()
         .failure()
-        .stderr(contains("snes9x is running; quit it and try again"));
+        .stderr(contains("snes9x: it is running; quit it and try again"));
 }

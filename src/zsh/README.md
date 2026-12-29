@@ -1,14 +1,8 @@
-# Zsh Subcommand
+# zsh
 
-`lum zsh install` writes lum's block in zsh's two startup files: the environment, the editor, the prompt and a few shortcuts. The rest of both files is yours. Linux and macOS; elsewhere it refuses to run. Why it works this way is in ADR-0051.
+`lum dotfiles install zsh` writes lum's block in zsh's two startup files: the environment, the editor, the prompt and a few shortcuts. The rest of both files is yours. Linux and macOS. Why it works this way is in ADR-0053.
 
-## CLI Shape
-
-```sh
-lum zsh install [--dry-run]
-```
-
-`install` writes the block where it is missing or differs, so a second run changes nothing. `--dry-run` says which files it would change.
+The commands are those of [`lum dotfiles`](../items/README.md). `install` writes the block where it is missing or differs, so a second run changes nothing, and `uninstall` takes it out.
 
 ## What Is lum's
 
@@ -20,9 +14,9 @@ In `.zprofile` and `.zshrc`, which are in `$ZDOTDIR` or else the home folder, on
 ```
 
 - A new block goes first, so that what you or an installer have after it can change what it sets. You can move it: lum writes it anew where it is.
-- A file with only one of the two lines is left as it is, for you to fix.
+- When a file has only one of the two lines, lum changes neither file, for you to fix it.
 - A file that is a link is changed where it leads to.
-- To take lum out, delete both blocks. `~/.local/bin` is no longer on `PATH` after that, unless something else puts it there.
+- Without the blocks `~/.local/bin` is no longer on `PATH`, unless something else puts it there.
 
 ## The Blocks
 
@@ -60,8 +54,8 @@ If VS Code does not take Go's folders over from the shell, its `settings.json` c
 
 ## Changing the Blocks
 
-`config/.zprofile` and `config/.zshrc` are the blocks without their markers. Change them, run `cargo local-install`, then `lum zsh install`. They are public: what only one machine should have goes into your part of the file, and an API key into `lum env`.
+`config/.zprofile` and `config/.zshrc` are the blocks without their markers. Change them, run `cargo local-install`, then `lum dotfiles install zsh`. They are public: what only one machine should have goes into your part of the file, and an API key into `lum env`.
 
 ## Tests
 
-`tests/zsh_cli.rs` runs in a temporary home folder. Where zsh is installed it also has the real one say which editor the block picks. To try the rest, run `lum zsh install` and `zsh -l` with `HOME` set to a scratch folder and `ZDOTDIR` unset.
+`tests/zsh_cli.rs` runs in a temporary home folder. Where zsh is installed it also has the real one say which editor the block picks. To try the rest, run `lum dotfiles install zsh` and `zsh -l` with `HOME` set to a scratch folder and `ZDOTDIR` unset.

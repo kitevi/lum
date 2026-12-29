@@ -6,279 +6,138 @@ mod settings;
 mod state;
 
 use std::{
-    io::{self, Write as _},
+    io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
 use anyhow::{Context, Result, bail, ensure};
 
-use crate::cli::AppsCommand;
+use crate::items::{DELETE, Item, NOT_INSTALLED, Run, SET, State, field};
 use catalog::{AppSpec, Build};
 use settings::SettingsStatus;
 
-pub fn run(command: AppsCommand) -> Result<()> {
-    match command {
-        AppsCommand::List => list(),
-        AppsCommand::Install { app, force } => install_cmd(&app, force),
-        AppsCommand::Status { app } => status_cmd(&app),
-        AppsCommand::Update { app, force } => update_cmd(&app, force),
-        AppsCommand::Sync { dry_run } => sync_cmd(dry_run),
-        AppsCommand::Uninstall { app } => uninstall_cmd(&app),
+impl Item for AppSpec {
+    fn name(&self) -> &'static str {
+        self.name
     }
-}
 
-fn list() -> Result<()> {
-    println!(
-        "{:<10} {:<14} {:<10} {:<12} DESCRIPTION",
-        "APP", "STATE", "VERSION", "SETTINGS"
-    );
-    for spec in catalog::apps() {
-        let (state, version, settings) = match spec.build() {
-            None => ("unavailable", None, None),
-            Some(build) => {
-                let status = state::local_status(spec, build)?;
-                let state = match (status.managed, status.exists) {
-                    (true, true) => "installed",
-                    (false, true) => "unmanaged",
-                    _ => "not installed",
-                };
-                let settings = settings_status(spec, build)?.map(|status| describe(&status));
-                (
-                    state,
-                    status.installed_version().map(str::to_owned),
-                    settings,
-                )
-            }
+    fn category(&self) -> &'static str {
+        "app"
+    }
+
+    fn description(&self) -> &'static str {
+        self.description
+    }
+
+    fn state(&self) -> Result<State> {
+        let build = match self.require_build() {
+            Ok(build) => build,
+            Err(error) => return Ok(State::Unavailable(error.to_string())),
         };
-        let settings = settings.unwrap_or_else(|| "-".into());
-        println!(
-            "{:<10} {:<14} {:<10} {:<12} {}",
-            spec.name,
-            state,
-            version.as_deref().unwrap_or("-"),
-            settings,
-            spec.description
-        );
+        let status = state::local_status(self, build)?;
+        let drifted = settings_status(self, build)?.is_some_and(|there| !there.drift.is_empty());
+        Ok(match (status.managed, status.exists) {
+            (true, true) if drifted => State::Outdated,
+            (true, true) => State::Installed,
+            (true, false) => State::Missing,
+            (false, true) => State::Unmanaged,
+            (false, false) if state::foreign_copies(self, build)?.is_empty() => State::NotInstalled,
+            (false, false) => State::Unmanaged,
+        })
     }
-    for spec in catalog::apps() {
-        if let Some(build) = spec.build() {
-            for path in state::foreign_copies(spec, build)? {
-                println!("foreign: {} ({})", path.display(), spec.name);
-            }
-        }
-    }
-    Ok(())
-}
 
-fn status_cmd(app: &str) -> Result<()> {
-    let spec = catalog::lookup_app(app)?;
-    field("App:", spec.name);
-    match spec.build() {
-        None => field("Available:", &format!("no build for {}", platform())),
-        Some(build) => {
-            let status = state::local_status(spec, build)?;
-            field("Managed:", yes_no(status.managed));
-            field("Path:", &status.path.display().to_string());
-            field("Exists:", yes_no(status.exists));
+    fn version(&self) -> Result<Option<String>> {
+        let Some(build) = self.build() else {
+            return Ok(None);
+        };
+        let status = state::local_status(self, build)?;
+        Ok(status.installed_version().map(str::to_owned))
+    }
+
+    fn status(&self) -> Result<()> {
+        field("State:", self.state()?);
+        let Some(build) = self.build() else {
+            return Ok(());
+        };
+        let status = state::local_status(self, build)?;
+        field(
+            "Installed version:",
+            status.installed_version().unwrap_or("-"),
+        );
+        let latest = install::resolve_latest(self, build).map_or_else(
+            |error| format!("unknown ({error:#})"),
+            |artifact| artifact.version,
+        );
+        field("Latest version:", latest);
+        field("Path:", status.path.display());
+        if let Some(launcher) = launcher::path(self, &build.package)? {
+            field("Launcher:", launcher.display());
+        }
+        let foreign = state::foreign_copies(self, build)?;
+        if !foreign.is_empty() {
+            field("Foreign copies:", join_paths(&foreign));
+        }
+        if let Some(settings) = settings_status(self, build)? {
+            field("Settings file:", settings.file.display());
             field(
-                "Installed version:",
-                status.stored_version.as_deref().unwrap_or("unknown"),
+                "Settings:",
+                match settings.drift.len() {
+                    0 => "in sync".into(),
+                    drifted => format!("{drifted} to apply"),
+                },
             );
-            let latest = match install::resolve_latest(spec, build) {
-                Ok(artifact) => artifact.version,
-                Err(error) => format!("unknown ({error:#})"),
-            };
-            field("Latest version:", &latest);
-            if let Some(launcher) = launcher::path(spec, &build.package)? {
-                field("Launcher:", &launcher.display().to_string());
-            }
-            let foreign = state::foreign_copies(spec, build)?;
-            if !foreign.is_empty() {
-                field("Foreign copies:", &join_paths(&foreign));
-            }
-            if let Some(status) = settings_status(spec, build)? {
-                field("Settings file:", &status.file.display().to_string());
-                field("Settings:", &describe(&status));
-                print_drift(&status, "  ");
-            }
+            print_drift(&settings, "  ");
         }
+        Ok(())
     }
-    Ok(())
-}
 
-fn install_cmd(app: &str, force: bool) -> Result<()> {
-    let spec = catalog::lookup_app(app)?;
-    let build = spec.require_build()?;
-    ensure_no_foreign_copies(spec, build)?;
-    let status = state::local_status(spec, build)?;
-    if status.exists && !status.managed && !force {
-        bail!(
-            "{} already exists at {} but is not managed by lum; rerun with --force to replace it",
-            spec.name,
-            status.path.display()
-        );
-    }
-    if status.exists && status.managed && !force {
-        bail!(
-            "{} is already installed at {}; use `lum apps update {}` or rerun with --force",
-            spec.name,
-            status.path.display(),
-            spec.name
-        );
-    }
-    ensure_not_running(spec, build)?;
-    let artifact = install::resolve_latest(spec, build)?;
-    let installed = install::install_app(spec, build, &artifact)?;
-    println!(
-        "\u{2713} Installed {} {} to {}",
-        spec.name,
-        installed.installed_version,
-        installed.path.display()
-    );
-    print_note(build);
-    apply_settings(spec, build)
-}
-
-fn update_cmd(app: &str, force: bool) -> Result<()> {
-    let spec = catalog::lookup_app(app)?;
-    let build = spec.require_build()?;
-    let status = state::local_status(spec, build)?;
-    if !status.managed {
-        bail!(
-            "{} is not installed; use `lum apps install {}` first",
-            spec.name,
-            spec.name
-        );
-    }
-    ensure_no_foreign_copies(spec, build)?;
-    let artifact = install::resolve_latest(spec, build)?;
-    let previous = status.installed_version().unwrap_or("unknown");
-    if !force && previous == artifact.version {
-        println!("{} is already up to date ({previous})", spec.name);
-    } else {
-        ensure_not_running(spec, build)?;
-        let updated = install::install_app(spec, build, &artifact)?;
-        println!(
-            "\u{2713} Updated {} {previous} -> {} at {}",
-            spec.name,
-            updated.installed_version,
-            updated.path.display()
-        );
-    }
-    apply_settings(spec, build)
-}
-
-fn sync_cmd(dry_run: bool) -> Result<()> {
-    let (mut installed, mut updated, mut up_to_date, mut configured, mut skipped) = (0, 0, 0, 0, 0);
-    for spec in catalog::apps() {
-        let Some(build) = spec.build() else {
-            println!("\u{2022} {}: no build for {}", spec.name, platform());
-            skipped += 1;
-            continue;
-        };
-        let status = state::local_status(spec, build)?;
+    fn install(&self, run: &mut Run) -> Result<()> {
+        let build = self.require_build()?;
+        let status = state::local_status(self, build)?;
         if status.exists && !status.managed {
-            println!(
-                "\u{2022} {}: unmanaged at {}; rerun `lum apps install {} --force` to take over",
-                spec.name,
-                status.path.display(),
-                spec.name
-            );
-            skipped += 1;
-            continue;
+            run.may_replace(&status.path)?;
         }
-        ensure_no_foreign_copies(spec, build)?;
-        let artifact = install::resolve_latest(spec, build)?;
-        let latest = artifact.version.as_str();
+        ensure_no_foreign_copies(self, build)?;
+        let artifact = install::resolve_latest(self, build)?;
         let current = status.installed_version();
-        if current == Some(latest) {
-            println!("\u{2022} {}: up to date ({latest})", spec.name);
-            up_to_date += 1;
-        } else {
-            let (doing, would) = match current {
-                Some(current) => (
-                    format!("updating {current} -> {latest}"),
-                    format!("would update {current} -> {latest}"),
-                ),
-                None => (
-                    format!("installing {latest}"),
-                    format!("would install {latest}"),
-                ),
-            };
-            if dry_run {
-                println!("\u{2022} {}: {would}", spec.name);
-            } else {
-                ensure_not_running(spec, build)?;
-                print!("\u{2022} {}: {doing}... ", spec.name);
-                io::stdout().flush()?;
-                install::install_app(spec, build, &artifact)?;
-                println!("done");
-                if current.is_some() {
-                    updated += 1;
-                } else {
-                    print_note(build);
-                    installed += 1;
-                }
+        if run.force || current != Some(artifact.version.as_str()) {
+            if !run.dry_run {
+                ensure_not_running(self, build)?;
+            }
+            let path = state::app_path(self, build)?;
+            run.release(current, &artifact.version, &path, || {
+                install::install_app(self, build, &artifact)
+            })?;
+            if let Some(note) = build.note.filter(|_| current.is_none()) {
+                run.note(note);
             }
         }
-        let Some(settings) = settings_status(spec, build)? else {
-            continue;
-        };
-        if settings.drift.is_empty() {
-            continue;
-        }
-        let changes = count(settings.drift.len(), "setting");
-        if dry_run {
-            println!(
-                "\u{2022} {}: would set {changes} in {}",
-                spec.name,
-                settings.file.display()
-            );
-            print_drift(&settings, "    ");
-        } else {
-            ensure_not_running(spec, build)?;
-            settings::apply(&settings)?;
-            println!(
-                "\u{2022} {}: set {changes} in {}",
-                spec.name,
-                settings.file.display()
-            );
-            configured += 1;
-        }
+        apply_settings(self, build, run)
     }
-    println!(
-        "\nSummary: {installed} installed, {updated} updated, {up_to_date} up to date, {configured} configured, {skipped} skipped"
-    );
-    Ok(())
-}
 
-fn uninstall_cmd(app: &str) -> Result<()> {
-    let spec = catalog::lookup_app(app)?;
-    let build = spec.require_build()?;
-    let status = state::local_status(spec, build)?;
-    if !status.managed {
-        bail!("{} is not installed by lum", spec.name);
-    }
-    ensure_not_running(spec, build)?;
-    let settings_file = build
-        .settings
-        .map(|settings| (settings.file)(&status.path))
-        .transpose()?;
-    install::uninstall(spec, build)?;
-    println!(
-        "\u{2713} Uninstalled {} from {}",
-        spec.name,
-        status.path.display()
-    );
-    match settings_file {
-        Some(file) if file.starts_with(&status.path) => {
-            println!("  Its settings were in that folder and went with it");
+    /// Remove the app and its launcher. Its settings and saves stay.
+    fn uninstall(&self, run: &mut Run) -> Result<()> {
+        let build = self.require_build()?;
+        let status = state::local_status(self, build)?;
+        ensure!(status.managed, NOT_INSTALLED);
+        let settings_file = build
+            .settings
+            .map(|settings| (settings.file)(&status.path))
+            .transpose()?;
+        run.step(DELETE, status.path.display(), || {
+            ensure_not_running(self, build)?;
+            install::uninstall(self, build)
+        })?;
+        match settings_file {
+            Some(file) if file.starts_with(&status.path) => {
+                run.note("Its settings are in that folder and go with it.");
+            }
+            Some(file) => run.note(format!("Its settings stay in {}.", file.display())),
+            None => {}
         }
-        Some(file) => println!("  Its settings stay in {}", file.display()),
-        None => {}
+        Ok(())
     }
-    Ok(())
 }
 
 /// The owned settings of a build, read where the app is installed.
@@ -293,20 +152,22 @@ fn settings_status(spec: &AppSpec, build: &Build) -> Result<Option<SettingsStatu
 }
 
 /// Bring the app's owned settings to lum's values.
-fn apply_settings(spec: &AppSpec, build: &Build) -> Result<()> {
-    let Some(status) = settings_status(spec, build)? else {
+fn apply_settings(spec: &AppSpec, build: &Build, run: &mut Run) -> Result<()> {
+    let Some(status) = settings_status(spec, build)?.filter(|there| !there.drift.is_empty()) else {
         return Ok(());
     };
-    if status.drift.is_empty() {
-        return Ok(());
+    let settings = match status.drift.len() {
+        1 => "1 setting".into(),
+        drifted => format!("{drifted} settings"),
+    };
+    let what = format!("{settings} in {}", status.file.display());
+    run.step(SET, what, || {
+        ensure_not_running(spec, build)?;
+        settings::apply(&status)
+    })?;
+    if run.dry_run {
+        print_drift(&status, "    ");
     }
-    ensure_not_running(spec, build)?;
-    settings::apply(&status)?;
-    println!(
-        "\u{2713} Set {} in {}",
-        count(status.drift.len(), "setting"),
-        status.file.display()
-    );
     Ok(())
 }
 
@@ -327,7 +188,7 @@ fn ensure_not_running(spec: &AppSpec, build: &Build) -> Result<()> {
                 .is_some_and(|file| file.eq_ignore_ascii_case(&name))
     });
     if running {
-        bail!("{} is running; quit it and try again", spec.name);
+        bail!("it is running; quit it and try again");
     }
     Ok(())
 }
@@ -338,8 +199,7 @@ fn ensure_no_foreign_copies(spec: &AppSpec, build: &Build) -> Result<()> {
         return Ok(());
     }
     bail!(
-        "{} exists at {} and is not managed by lum; remove it first — lum never installs alongside a foreign copy",
-        spec.name,
+        "{} is there, and lum did not install it; remove it first, since macOS may open either of two copies",
         join_paths(&foreign)
     );
 }
@@ -379,19 +239,6 @@ fn remove_file_if_present(path: &Path) -> Result<()> {
     }
 }
 
-fn print_note(build: &Build) {
-    if let Some(note) = build.note {
-        println!("Note: {note}");
-    }
-}
-
-fn describe(status: &SettingsStatus) -> String {
-    match status.drift.len() {
-        0 => "in sync".into(),
-        drifted => format!("{drifted} to apply"),
-    }
-}
-
 fn print_drift(status: &SettingsStatus, indent: &str) {
     for drift in &status.drift {
         let setting = drift.setting;
@@ -403,26 +250,6 @@ fn print_drift(status: &SettingsStatus, indent: &str) {
             drift.wanted
         );
     }
-}
-
-fn platform() -> String {
-    format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH)
-}
-
-fn count(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
-    }
-}
-
-pub(crate) fn field(label: &str, value: &str) {
-    println!("{label:<18} {value}");
-}
-
-fn yes_no(value: bool) -> &'static str {
-    if value { "yes" } else { "no" }
 }
 
 fn join_paths(paths: &[PathBuf]) -> String {

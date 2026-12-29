@@ -3,80 +3,57 @@ mod install;
 mod paths;
 mod uninstall;
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 
-use crate::cli::FontsCommand;
+use crate::items::{DELETE, INSTALL, Item, NOT_INSTALLED, Run, State, field};
+use catalog::FontSpec;
+pub(crate) use install::install_font as install;
 
-pub fn run(command: FontsCommand) -> Result<()> {
-    match command {
-        FontsCommand::List => list(),
-        FontsCommand::Install { font, force } => install_cmd(&font, force),
-        FontsCommand::Status { font } => status_cmd(&font),
-        FontsCommand::Uninstall { font } => uninstall_cmd(&font),
+impl Item for FontSpec {
+    fn name(&self) -> &'static str {
+        self.name
     }
-}
 
-/// Whether lum installed `font`, a name of the catalog.
-pub(crate) fn installed(font: &str) -> Result<bool> {
-    Ok(paths::font_install_dir(catalog::lookup_font(font)?)?.exists())
-}
+    fn category(&self) -> &'static str {
+        "font"
+    }
 
-pub(crate) fn install(font: &str) -> Result<()> {
-    install::install_font(catalog::lookup_font(font)?)
-}
+    fn description(&self) -> &'static str {
+        self.description
+    }
 
-fn list() -> Result<()> {
-    println!("{:<18} {:<14} DESCRIPTION", "FONT", "STATE");
-    for font in catalog::CATALOG {
-        let label = if paths::font_install_dir(font)?.exists() {
-            "installed"
+    fn state(&self) -> Result<State> {
+        Ok(if installed(self)? {
+            State::Installed
         } else {
-            "not installed"
-        };
-        println!("{:<18} {:<14} {}", font.name, label, font.description);
+            State::NotInstalled
+        })
     }
-    Ok(())
+
+    fn status(&self) -> Result<()> {
+        field("State:", self.state()?);
+        field("Path:", paths::font_install_dir(self)?.display());
+        Ok(())
+    }
+
+    /// lum does not know which version is there, so only `--force` replaces it.
+    fn install(&self, run: &mut Run) -> Result<()> {
+        if !run.force && installed(self)? {
+            return Ok(());
+        }
+        let folder = paths::font_install_dir(self)?;
+        run.step(INSTALL, format!("in {}", folder.display()), || {
+            install(self)
+        })
+    }
+
+    fn uninstall(&self, run: &mut Run) -> Result<()> {
+        ensure!(installed(self)?, NOT_INSTALLED);
+        let folder = paths::font_install_dir(self)?;
+        run.step(DELETE, folder.display(), || uninstall::uninstall_font(self))
+    }
 }
 
-fn status_cmd(font: &str) -> Result<()> {
-    let spec = catalog::lookup_font(font)?;
-    let dir = paths::font_install_dir(spec)?;
-    println!("Font:              {}", spec.name);
-    println!("Description:       {}", spec.description);
-    println!("Path:              {}", dir.display());
-    println!(
-        "Exists:            {}",
-        if dir.exists() { "yes" } else { "no" }
-    );
-    Ok(())
-}
-
-fn install_cmd(font: &str, force: bool) -> Result<()> {
-    let spec = catalog::lookup_font(font)?;
-    let dir = paths::font_install_dir(spec)?;
-    if dir.exists() && !force {
-        anyhow::bail!(
-            "{} is already installed at {}; rerun with --force to reinstall",
-            spec.name,
-            dir.display()
-        );
-    }
-    install::install_font(spec)?;
-    println!("✓ Installed {} to {}", spec.name, dir.display());
-    Ok(())
-}
-
-fn uninstall_cmd(font: &str) -> Result<()> {
-    let spec = catalog::lookup_font(font)?;
-    let dir = paths::font_install_dir(spec)?;
-    if !dir.exists() {
-        anyhow::bail!(
-            "{} is not installed (expected at {})",
-            spec.name,
-            dir.display()
-        );
-    }
-    uninstall::uninstall_font(spec)?;
-    println!("✓ Uninstalled {}", spec.name);
-    Ok(())
+pub(crate) fn installed(font: &FontSpec) -> Result<bool> {
+    Ok(paths::font_install_dir(font)?.exists())
 }

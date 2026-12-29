@@ -336,12 +336,6 @@ pub(crate) fn apps() -> impl Iterator<Item = &'static AppSpec> {
         .filter(|app| app.built_for_os(std::env::consts::OS))
 }
 
-pub(crate) fn lookup_app(name: &str) -> Result<&'static AppSpec> {
-    apps()
-        .find(|app| app.name == name)
-        .ok_or_else(|| crate::cli::unknown_name("app", name, apps().map(|app| app.name)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,11 +416,5 @@ mod tests {
         assert_eq!(shown("macos"), ["mgba", "octomac", "snes9x"]);
         assert_eq!(shown("linux"), ["mgba", "snes9x"]);
         assert_eq!(shown("windows"), ["mgba", "snes9x"]);
-    }
-
-    #[test]
-    fn names_resolve_only_for_the_apps_of_this_os() {
-        assert!(lookup_app("mgba").is_ok());
-        assert_eq!(lookup_app("octomac").is_ok(), cfg!(target_os = "macos"));
     }
 }

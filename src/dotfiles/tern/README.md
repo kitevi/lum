@@ -2,7 +2,7 @@
 
 `lum dotfiles install tern` sets up the [Tern](https://stencil.so/tern) terminal the same way on Linux, macOS and Windows: its settings, a theme, four plugins and the font. How the command works is in [`../README.md`](../README.md).
 
-The setup is changed in `config/`, not in Tern. Tern itself comes from `lum homebrew install` on a Mac, and from the package manager or its own installer elsewhere.
+The setup is changed in `config/`, not in Tern. Tern itself comes from `lum dotfiles install homebrew` on a Mac, and from the package manager or its own installer elsewhere.
 
 ## Config Folder
 
@@ -31,7 +31,7 @@ A plugin's manifest comes last in its part, since a running Tern loads the plugi
 
 ## Font
 
-`font_family` is `DMCA Sans Serif, Menlo, Consolas`. Tern draws with the first one it finds and has a font of its own after them, so where DMCA Sans Serif is missing, macOS gets Menlo, Windows Consolas and Linux Tern's own. `install` gets DMCA Sans Serif through `lum fonts`; when that fails it says so and goes on. Tern looks for fonts only when it starts, so a new one needs a `tern restart`.
+`font_family` is `DMCA Sans Serif, Menlo, Consolas`. Tern draws with the first one it finds and has a font of its own after them, so where DMCA Sans Serif is missing, macOS gets Menlo, Windows Consolas and Linux Tern's own. `install` gets DMCA Sans Serif as `lum packages` does; when that fails it says so and goes on. Tern looks for fonts only when it starts, so a new one needs a `tern restart`.
 
 ## Settings
 

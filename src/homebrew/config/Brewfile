@@ -1,5 +1,5 @@
-# Apps and tools for a Mac. `lum homebrew install` installs what is missing, and uninstalls all that
-# is not in here. What mise can install is in src/mise/config/config.toml.
+# Apps and tools for a Mac. `lum dotfiles install homebrew` installs what is missing, and uninstalls
+# all that is not in here. What mise can install is in src/mise/config/config.toml.
 
 brew "bash"
 brew "mise"

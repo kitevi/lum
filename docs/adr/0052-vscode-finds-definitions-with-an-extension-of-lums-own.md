@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Builds on ADR-0047, which installs an extension that is not on the Marketplace, and ADR-0051, which gives what sets a machine up commands of its own.
+Accepted. Builds on ADR-0047, which installs an extension that is not on the Marketplace.
 
 ## Context
 

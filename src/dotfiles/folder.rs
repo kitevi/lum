@@ -79,6 +79,12 @@ impl Folder {
         Ok(Self { path, entries })
     }
 
+    /// Whether there is no configuration in it.
+    pub fn is_empty(&self) -> bool {
+        let mut kinds = self.entries.iter().map(|(_, kind)| kind);
+        !kinds.any(|kind| matches!(kind, Kind::File | Kind::Link))
+    }
+
     /// The files of a part that are there.
     pub fn files(&self, part: &Part) -> Files {
         self.entries

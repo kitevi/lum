@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 
 use usage_rs::complete::{Candidate, CompleteCtx};
 
+use crate::items::Group;
+
 type Candidates = Vec<Candidate<'static>>;
 
 pub(super) fn stations<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
@@ -15,28 +17,18 @@ pub(super) fn stations<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
         .collect()
 }
 
-pub(super) fn tools<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::tools::catalog::tools()
-        .map(|tool| Candidate::described(tool.name, tool.description))
-        .collect()
-}
-
-pub(super) fn apps<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::apps::catalog::apps()
-        .map(|app| Candidate::described(app.name, app.description))
-        .collect()
-}
-
-pub(super) fn fonts<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::fonts::catalog::CATALOG
-        .iter()
-        .map(|font| Candidate::described(font.name, font.description))
-        .collect()
+pub(super) fn packages<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
+    items(Group::Packages)
 }
 
 pub(super) fn dotfiles<P>(_: &P, _: &CompleteCtx<'_>) -> Candidates {
-    crate::dotfiles::catalog::apps()
-        .map(|app| Candidate::described(app.name, app.description))
+    items(Group::Dotfiles)
+}
+
+fn items(group: Group) -> Candidates {
+    let items = group.items().into_iter();
+    items
+        .map(|item| Candidate::described(item.name(), item.description()))
         .collect()
 }
 

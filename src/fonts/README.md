@@ -1,21 +1,8 @@
-# Fonts Subcommand
+# Fonts
 
-`lum fonts` installs fonts from a hardcoded catalog into the current user's font directory.
+lum installs fonts from a hardcoded catalog into the current user's font directory. The commands are those of [`lum packages`](../items/README.md).
 
-## CLI Shape
-
-```sh
-lum fonts list
-lum fonts install <font> [--force]
-lum fonts status <font>
-lum fonts uninstall <font>
-```
-
-- `list` shows each catalog font as `installed` or `not installed`.
-- `install` refuses a font that is already installed unless `--force` is passed.
-- `status` prints the font's directory and whether it exists.
-- `uninstall` removes the font's directory, and fails when it is not installed.
-- A name that is not in the catalog fails with the names that are.
+lum does not know which version of a font is there, so one that is installed counts as up to date. `install --force` fetches it again.
 
 ## Storage
 

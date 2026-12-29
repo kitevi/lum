@@ -17,28 +17,34 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 use super::catalog::{ToolSpec, VsCodeExtension, test_env};
 use super::platform::Artifact;
 use super::version::compare_versions;
-use crate::apps::run_tool;
+use crate::{
+    apps::run_tool,
+    items::{INSTALL, Run, UNINSTALL, UPDATE},
+};
 
 pub(crate) const NO_CODE: &str = "VS Code's `code` is not on PATH";
+
+/// An open window says nothing itself.
+pub(crate) const RELOAD: &str = "Open VS Code windows keep the old one until they are reloaded.";
 
 /// lum's icon in the extension's folder, under a name that upstream will not use.
 const ICON: &str = "lum-icon.svg";
 
-/// Bring the tool's extension to the release of `artifact`, and say what that took.
-pub(crate) fn sync(spec: &ToolSpec, artifact: &Artifact, force: bool, dry_run: bool) {
+/// Bring the tool's extension to the release of `artifact`.
+pub(crate) fn sync(spec: &ToolSpec, artifact: &Artifact, run: &mut Run) {
     if let Some(extension) = &spec.vscode_extension {
-        report(spec, bring_to(spec, extension, artifact, force, dry_run));
+        warn(spec, bring_to(spec, extension, artifact, run));
     }
 }
 
-/// Remove the extension that came with `version` of the tool, and say so.
-pub(crate) fn uninstall(spec: &ToolSpec, version: &str) {
+/// Remove the extension that came with `version` of the tool.
+pub(crate) fn uninstall(spec: &ToolSpec, version: &str, run: &mut Run) {
     if let Some(extension) = &spec.vscode_extension {
-        report(spec, remove(extension, version));
+        warn(spec, remove(extension, version, run));
     }
 }
 
-/// How VS Code has the extension, for `lum tools status`.
+/// How VS Code has the extension, for `status`.
 pub(crate) fn status(extension: &VsCodeExtension) -> String {
     let Some(code) = find_code() else {
         return format!("unavailable, {NO_CODE}");
@@ -51,16 +57,13 @@ pub(crate) fn status(extension: &VsCodeExtension) -> String {
 }
 
 /// The tool itself is done by now, so a failure is only a warning.
-fn report(spec: &ToolSpec, outcome: Result<String>) {
-    match outcome {
-        Ok(outcome) => println!("  VS Code extension: {outcome}"),
-        Err(error) => {
-            eprintln!(
-                "warning: {}'s VS Code extension was left as it is: {error:#}",
-                spec.name
-            );
-            tracing::warn!(tool = spec.name, error = ?error, "failed to change the VS Code extension");
-        }
+fn warn(spec: &ToolSpec, outcome: Result<()>) {
+    if let Err(error) = outcome {
+        eprintln!(
+            "warning: {}'s VS Code extension was left as it is: {error:#}",
+            spec.name
+        );
+        tracing::warn!(tool = spec.name, error = ?error, "failed to change the VS Code extension");
     }
 }
 
@@ -68,66 +71,69 @@ fn bring_to(
     spec: &ToolSpec,
     extension: &VsCodeExtension,
     artifact: &Artifact,
-    force: bool,
-    dry_run: bool,
-) -> Result<String> {
+    run: &mut Run,
+) -> Result<()> {
     let Some(code) = find_code() else {
-        return Ok(format!("skipped, {NO_CODE}"));
+        run.note(format!("Its VS Code extension is left out: {NO_CODE}."));
+        return Ok(());
     };
     let version = &artifact.version;
     let installed = installed_version(&code, extension.id)?;
     if let Some(installed) = &installed
-        && !force
+        && !run.force
     {
         match compare_versions(installed, version)? {
             Ordering::Less => {}
-            Ordering::Equal => return Ok(format!("up to date ({installed})")),
+            Ordering::Equal => return Ok(()),
             // lum only gives it the tool's version, so this one came from elsewhere.
             Ordering::Greater => {
-                return Ok(format!(
-                    "{installed} is newer than {version} and stays; `lum tools update {} --force` replaces it",
+                run.note(format!(
+                    "Its VS Code extension {installed} is newer than {version} and stays; `lum packages install {} --force` replaces it.",
                     spec.name
                 ));
+                return Ok(());
             }
         }
     }
-    let (would, done) = match installed {
-        Some(old) => (
-            format!("would update {old} -> {version}"),
-            // An open window says nothing and keeps the old version.
-            format!("updated {old} -> {version}; reload open windows to use it"),
-        ),
-        None => (
-            format!("would install {version}"),
-            format!("installed {version}"),
-        ),
+    let (verb, what) = match &installed {
+        Some(old) => (UPDATE, format!("{old} -> {version}")),
+        None => (INSTALL, version.clone()),
     };
-    if dry_run {
-        return Ok(would);
-    }
-    let mut files = fetch(spec, extension, artifact)?;
-    for (path, contents) in &mut files {
-        if path == "package.json" {
-            *contents = manifest(extension, contents, version)?;
+    run.step(verb, format!("its VS Code extension {what}"), || {
+        let mut files = fetch(spec, extension, artifact)?;
+        for (path, contents) in &mut files {
+            if path == "package.json" {
+                *contents = manifest(extension, contents, version)?;
+            }
         }
+        files.push((ICON.into(), extension.icon.into()));
+        give(&code, files)
+    })?;
+    if installed.is_some() {
+        run.follow_up(RELOAD);
     }
-    files.push((ICON.into(), extension.icon.into()));
-    give(&code, files)?;
-    Ok(done)
+    Ok(())
 }
 
-fn remove(extension: &VsCodeExtension, version: &str) -> Result<String> {
+fn remove(extension: &VsCodeExtension, version: &str, run: &mut Run) -> Result<()> {
     let Some(code) = find_code() else {
-        return Ok(format!("skipped, {NO_CODE}"));
+        run.note(format!(
+            "Its VS Code extension is left as it is: {NO_CODE}."
+        ));
+        return Ok(());
     };
     let Some(installed) = installed_version(&code, extension.id)? else {
-        return Ok("not installed".into());
+        return Ok(());
     };
     if compare_versions(&installed, version)?.is_gt() {
-        return Ok(format!("{installed} is newer than {version} and stays"));
+        run.note(format!(
+            "Its VS Code extension {installed} is newer than {version} and stays."
+        ));
+        return Ok(());
     }
-    run_tool(Command::new(&code).args(["--uninstall-extension", extension.id]))?;
-    Ok("removed".into())
+    run.step(UNINSTALL, "its VS Code extension", || {
+        take(&code, extension.id)
+    })
 }
 
 pub(crate) fn find_code() -> Option<PathBuf> {
@@ -141,6 +147,10 @@ pub(crate) fn installed_version(code: &Path, wanted: &str) -> Result<Option<Stri
         let (id, version) = line.trim().split_once('@')?;
         id.eq_ignore_ascii_case(wanted).then(|| version.to_owned())
     }))
+}
+
+pub(crate) fn take(code: &Path, extension: &str) -> Result<()> {
+    run_tool(Command::new(code).args(["--uninstall-extension", extension])).map(drop)
 }
 
 /// The extension's files at the tool's release, by their path in its folder.

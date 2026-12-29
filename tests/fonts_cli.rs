@@ -1,28 +1,37 @@
-use std::io::Write;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
-use assert_cmd::Command;
+use assert_cmd::{Command, assert::Assert};
+use predicates::str::contains;
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
-fn lum_with_env(home: &TempDir) -> Command {
-    let mut cmd = Command::cargo_bin("lum").unwrap();
-    cmd.env("HOME", home.path())
+/// Run lum, which takes the font from `archive` instead of GitHub.
+fn lum(home: &TempDir, archive: &Path, args: &[&str]) -> Assert {
+    Command::cargo_bin("lum")
+        .unwrap()
+        .env("HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path().join("config"))
-        .env("XDG_DATA_HOME", home.path().join("data"));
-    cmd
+        .env("XDG_DATA_HOME", home.path().join("data"))
+        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", archive)
+        .args(args)
+        .assert()
 }
 
-fn test_font_dir(home: &TempDir) -> std::path::PathBuf {
-    if cfg!(target_os = "macos") {
-        home.path().join("Library").join("Fonts")
+fn font_dir(home: &TempDir) -> PathBuf {
+    let fonts = if cfg!(target_os = "macos") {
+        "Library/Fonts"
     } else {
-        home.path().join("data").join("fonts")
-    }
+        "data/fonts"
+    };
+    home.path().join(fonts).join("dmca-sans-serif")
 }
 
 /// Create a minimal zip containing fake TTF files for testing.
-fn create_test_font_zip(dir: &std::path::Path) -> std::path::PathBuf {
-    let zip_path = dir.join("test-font.zip");
+fn create_test_font_zip(home: &TempDir) -> PathBuf {
+    let zip_path = home.path().join("test-font.zip");
     let file = std::fs::File::create(&zip_path).unwrap();
     let mut writer = zip::ZipWriter::new(file);
     let options = SimpleFileOptions::default();
@@ -52,239 +61,103 @@ fn create_test_font_zip(dir: &std::path::Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn font_list_shows_the_managed_catalog() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_env(&home)
-        .args(["fonts", "list"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("dmca-sans-serif"))
-        .stdout(predicates::str::contains("not installed"));
-}
-
-#[test]
-fn font_list_shows_installed_for_present_font_dir() {
-    let home = TempDir::new().unwrap();
-    let font_dir = test_font_dir(&home).join("dmca-sans-serif");
-    std::fs::create_dir_all(&font_dir).unwrap();
-
-    lum_with_env(&home)
-        .args(["fonts", "list"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("installed"));
-}
-
-#[test]
 fn font_status_shows_the_path_and_whether_it_is_installed() {
     let home = TempDir::new().unwrap();
-    let font_dir = test_font_dir(&home).join("dmca-sans-serif");
-
-    lum_with_env(&home)
-        .args(["fonts", "status", "dmca-sans-serif"])
-        .assert()
+    let font_dir = font_dir(&home);
+    let status = |state: &str| {
+        let path = font_dir.display();
+        lum(
+            &home,
+            Path::new(""),
+            &["packages", "status", "dmca-sans-serif"],
+        )
         .success()
-        .stdout(predicates::str::contains(
-            "Font:              dmca-sans-serif",
-        ))
-        .stdout(predicates::str::contains(format!(
-            "Path:              {}",
-            font_dir.display()
-        )))
-        .stdout(predicates::str::contains("Exists:            no"));
-
+        .stdout(format!(
+            "State:             {state}\nPath:              {path}\n"
+        ));
+    };
+    status("not installed");
     std::fs::create_dir_all(&font_dir).unwrap();
-    lum_with_env(&home)
-        .args(["fonts", "status", "dmca-sans-serif"])
-        .assert()
+    status("installed");
+}
+
+#[test]
+fn font_install_extracts_ttf_files() {
+    let home = TempDir::new().unwrap();
+    let archive = create_test_font_zip(&home);
+    let font_dir = font_dir(&home);
+    let path = font_dir.display();
+
+    lum(
+        &home,
+        &archive,
+        &["packages", "install", "dmca-sans-serif", "--dry-run"],
+    )
+    .success()
+    .stdout(format!(
+        "\u{2022} dmca-sans-serif: would install in {path}\n"
+    ));
+    assert!(!font_dir.exists());
+
+    lum(&home, &archive, &["packages", "install", "dmca-sans-serif"])
         .success()
-        .stdout(predicates::str::contains("Exists:            yes"));
-}
-
-#[test]
-fn font_status_rejects_unknown_font() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_env(&home)
-        .args(["fonts", "status", "nonexistent"])
-        .assert()
-        .failure()
-        .stderr(predicates::str::contains("unknown font \"nonexistent\""));
-}
-
-#[test]
-fn font_install_rejects_unknown_font() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_env(&home)
-        .args(["fonts", "install", "nonexistent"])
-        .assert()
-        .failure()
-        .stderr(predicates::str::contains("unknown font \"nonexistent\""))
-        .stderr(predicates::str::contains("dmca-sans-serif"));
-}
-
-#[test]
-fn font_uninstall_rejects_unknown_font() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_env(&home)
-        .args(["fonts", "uninstall", "nonexistent"])
-        .assert()
-        .failure()
-        .stderr(predicates::str::contains("unknown font \"nonexistent\""));
-}
-
-#[test]
-fn font_uninstall_bails_if_not_installed() {
-    let home = TempDir::new().unwrap();
-
-    lum_with_env(&home)
-        .args(["fonts", "uninstall", "dmca-sans-serif"])
-        .assert()
-        .failure()
-        .stderr(predicates::str::contains("not installed"));
-}
-
-#[test]
-fn font_install_downloads_and_extracts_ttf_files() {
-    let home = TempDir::new().unwrap();
-    let zip_path = create_test_font_zip(home.path());
-
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("Installed dmca-sans-serif"));
-
-    // Verify TTF files were extracted (not the .txt)
-    let font_dir = test_font_dir(&home).join("dmca-sans-serif");
+        .stdout(contains(format!(
+            "\u{2713} dmca-sans-serif: installed in {path}\n"
+        )));
     assert!(font_dir.join("FakeFont-Regular.ttf").exists());
     assert!(font_dir.join("FakeFont-Bold.ttf").exists());
     assert!(!font_dir.join("Arial.ttf").exists());
     assert!(!font_dir.join("Tahoma.ttf").exists());
     assert!(!font_dir.join("readme.txt").exists());
     assert!(!font_dir.join("subdir").exists());
-
-    // Verify list now shows "installed"
-    lum_with_env(&home)
-        .args(["fonts", "list"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("installed"));
 }
 
 #[test]
-fn font_install_bails_if_already_installed_without_force() {
+fn font_is_only_replaced_by_force_and_never_by_a_bad_archive() {
     let home = TempDir::new().unwrap();
-    let zip_path = create_test_font_zip(home.path());
+    let archive = create_test_font_zip(&home);
+    let bad = home.path().join("bad-font.zip");
+    std::fs::write(&bad, "not a zip").unwrap();
+    let regular = font_dir(&home).join("FakeFont-Regular.ttf");
+    let force = ["packages", "install", "dmca-sans-serif", "--force"];
 
-    // Install first time
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .success();
+    lum(&home, &bad, &["packages", "install", "dmca-sans-serif"]).failure();
+    assert!(!font_dir(&home).exists());
 
-    // Second install without --force should fail
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .failure()
-        .stderr(predicates::str::contains("already installed"))
-        .stderr(predicates::str::contains("--force"));
-}
+    lum(&home, &archive, &["packages", "install", "dmca-sans-serif"]).success();
+    std::fs::write(&regular, "old").unwrap();
+    for command in ["install", "update"] {
+        lum(&home, &bad, &["packages", command, "dmca-sans-serif"])
+            .success()
+            .stdout("\u{2022} dmca-sans-serif: up to date\n");
+    }
+    lum(&home, &bad, &force).failure();
+    assert_eq!(std::fs::read_to_string(&regular).unwrap(), "old");
 
-#[test]
-fn font_install_force_reinstalls() {
-    let home = TempDir::new().unwrap();
-    let zip_path = create_test_font_zip(home.path());
-
-    // Install first time
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .success();
-
-    // Force reinstall should succeed
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif", "--force"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("Installed dmca-sans-serif"));
-}
-
-#[test]
-fn font_install_force_preserves_existing_install_when_new_archive_is_bad() {
-    let home = TempDir::new().unwrap();
-    let zip_path = create_test_font_zip(home.path());
-    let bad_zip_path = home.path().join("bad-font.zip");
-    std::fs::write(&bad_zip_path, "not a zip").unwrap();
-
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .success();
-
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &bad_zip_path)
-        .args(["fonts", "install", "dmca-sans-serif", "--force"])
-        .assert()
-        .failure();
-
-    let font_dir = test_font_dir(&home).join("dmca-sans-serif");
-    assert!(font_dir.join("FakeFont-Regular.ttf").exists());
-}
-
-#[test]
-fn font_install_failure_does_not_leave_installed_marker() {
-    let home = TempDir::new().unwrap();
-    let bad_zip_path = home.path().join("bad-font.zip");
-    std::fs::write(&bad_zip_path, "not a zip").unwrap();
-
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &bad_zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .failure();
-
-    let font_dir = test_font_dir(&home).join("dmca-sans-serif");
-    assert!(!font_dir.exists());
+    lum(&home, &archive, &force).success();
+    let text = std::fs::read_to_string(&regular).unwrap();
+    assert_eq!(text, "fake-ttf-content");
 }
 
 #[test]
 fn font_uninstall_removes_font_directory() {
     let home = TempDir::new().unwrap();
-    let zip_path = create_test_font_zip(home.path());
+    let archive = create_test_font_zip(&home);
+    let uninstall = || {
+        lum(
+            &home,
+            &archive,
+            &["packages", "uninstall", "dmca-sans-serif"],
+        )
+    };
+    uninstall()
+        .code(1)
+        .stderr(contains("dmca-sans-serif: lum has not installed it"));
 
-    // Install first
-    lum_with_env(&home)
-        .env("LUM_FONT_TEST_ARTIFACT_DMCA_SANS_SERIF", &zip_path)
-        .args(["fonts", "install", "dmca-sans-serif"])
-        .assert()
-        .success();
-
-    // Uninstall
-    lum_with_env(&home)
-        .args(["fonts", "uninstall", "dmca-sans-serif"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("Uninstalled dmca-sans-serif"));
-
-    // Font directory should be gone
-    let font_dir = test_font_dir(&home).join("dmca-sans-serif");
-    assert!(!font_dir.exists());
-
-    // list should show "available" again
-    lum_with_env(&home)
-        .args(["fonts", "list"])
-        .assert()
-        .success()
-        .stdout(predicates::str::contains("not installed"));
+    lum(&home, &archive, &["packages", "install", "dmca-sans-serif"]).success();
+    uninstall().success().stdout(contains(format!(
+        "\u{2713} dmca-sans-serif: deleted {}",
+        font_dir(&home).display()
+    )));
+    assert!(!font_dir(&home).exists());
 }

@@ -69,55 +69,20 @@ pub enum Commands {
         #[usage(subcommand)]
         command: GitIdCommand,
     },
-    /// Manage curated developer tools installed into lum's bin path.
-    Tools {
+    /// Install apps, tools, fonts and extensions.
+    Packages {
         #[usage(subcommand)]
-        command: ToolsCommand,
+        command: PackagesCommand,
     },
-    /// Install desktop apps per-user and keep their settings.
-    Apps {
+    /// Set up what lum does not install itself: mpv, Tern, zsh, mise, Homebrew and macOS.
+    Dotfiles {
         #[usage(subcommand)]
-        command: AppsCommand,
+        command: DotfilesCommand,
     },
     /// Download audio, video, or albums from YouTube using yt-dlp, and print channel RSS feeds.
     Yt {
         #[usage(subcommand)]
         command: YtCommand,
-    },
-    /// Install and manage fonts.
-    Fonts {
-        #[usage(subcommand)]
-        command: FontsCommand,
-    },
-    /// Keep the configuration of mpv and Tern exactly as lum has it.
-    Dotfiles {
-        #[usage(subcommand)]
-        command: DotfilesCommand,
-    },
-    /// Make Homebrew match lum's list of apps and tools for a Mac. (macOS)
-    Homebrew {
-        #[usage(subcommand)]
-        command: HomebrewCommand,
-    },
-    /// Make mise match lum's list of runtimes and command-line tools.
-    Mise {
-        #[usage(subcommand)]
-        command: MiseCommand,
-    },
-    /// Add lum's environment, editor, prompt and shortcuts to zsh. (Linux and macOS)
-    Zsh {
-        #[usage(subcommand)]
-        command: ZshCommand,
-    },
-    /// Set the keyboard and the mouse the way lum has them, and install Rosetta. (macOS)
-    Macos {
-        #[usage(subcommand)]
-        command: MacosCommand,
-    },
-    /// Give VS Code Ctrl+click to definitions without a language server.
-    Vscode {
-        #[usage(subcommand)]
-        command: VscodeCommand,
     },
     /// Show, set or reset the system volume.
     Vol {
@@ -262,98 +227,93 @@ pub enum EnvCommand {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum ToolsCommand {
-    /// Install a managed tool.
-    #[usage(effect = "write")]
-    Install {
-        /// Tool name, as `lum tools list` shows it.
-        #[usage(complete = complete::tools)]
-        tool: String,
-        /// Overwrite a binary lum does not manage, or reinstall one it does.
-        #[usage(long)]
-        force: bool,
-    },
-    /// List managed tools and local state.
+pub enum PackagesCommand {
+    /// List the packages, and what of them is installed.
     #[usage(effect = "read")]
     List,
-    /// Show install details and the latest version for one tool.
+    /// Show one package in detail, with the latest version.
     #[usage(effect = "read")]
     Status {
-        /// Tool name, as `lum tools list` shows it.
-        #[usage(complete = complete::tools)]
-        tool: String,
+        /// Name, as `lum packages list` shows it.
+        #[usage(complete = complete::packages)]
+        name: String,
     },
-    /// Install missing tools and update outdated tools.
+    /// Install packages, or bring them up to date.
     #[usage(effect = "write")]
-    Sync {
+    Install {
+        /// Names, as `lum packages list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::packages)]
+        names: Vec<String>,
+        /// Replace what lum did not install, and reinstall what is up to date.
+        #[usage(long)]
+        force: bool,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
     },
-    /// Update one managed tool.
+    /// Update everything lum installed, or only what is named.
     #[usage(effect = "write")]
     Update {
-        /// Tool name, as `lum tools list` shows it.
-        #[usage(complete = complete::tools)]
-        tool: String,
-        /// Reinstall even when the installed version is current.
+        /// Names, as `lum packages list` shows them.
+        #[usage(value_name = "NAME", complete = complete::packages)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
         #[usage(long)]
-        force: bool,
+        dry_run: bool,
     },
-    /// Remove a tool lum installed.
+    /// Uninstall packages.
     #[usage(effect = "destructive")]
     Uninstall {
-        /// Tool name, as `lum tools list` shows it.
-        #[usage(complete = complete::tools)]
-        tool: String,
+        /// Names, as `lum packages list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::packages)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
     },
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum AppsCommand {
-    /// Install an app and apply its settings.
-    #[usage(effect = "write")]
-    Install {
-        /// App name, as `lum apps list` shows it.
-        #[usage(complete = complete::apps)]
-        app: String,
-        /// Replace an app lum did not install, or reinstall one it did.
-        #[usage(long)]
-        force: bool,
-    },
-    /// List apps, their install state and settings.
+pub enum DotfilesCommand {
+    /// List what lum can set up, and whether all of it is lum's or a part.
     #[usage(effect = "read")]
     List,
-    /// Show install details, the latest version and settings for one app.
+    /// Show one setup in detail, with what an install would change.
     #[usage(effect = "read")]
     Status {
-        /// App name, as `lum apps list` shows it.
-        #[usage(complete = complete::apps)]
-        app: String,
+        /// Name, as `lum dotfiles list` shows it.
+        #[usage(complete = complete::dotfiles)]
+        name: String,
     },
-    /// Update one app and reapply its settings.
-    #[usage(effect = "write")]
-    Update {
-        /// App name, as `lum apps list` shows it.
-        #[usage(complete = complete::apps)]
-        app: String,
-        /// Reinstall even when the installed version is current.
-        #[usage(long)]
-        force: bool,
-    },
-    /// Install missing apps, update outdated ones and reapply drifted settings.
-    #[usage(effect = "write")]
-    Sync {
+    /// Put lum's setup in place. Where all of it is lum's, whatever else is there goes.
+    #[usage(effect = "destructive")]
+    Install {
+        /// Names, as `lum dotfiles list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::dotfiles)]
+        names: Vec<String>,
         /// Show what would change without changing anything.
         #[usage(long)]
         dry_run: bool,
     },
-    /// Remove an app and its launcher; its settings and saves stay.
+    /// Install again what lum has set up, and upgrade the tools of mise and Homebrew too.
+    #[usage(effect = "destructive")]
+    Update {
+        /// Names, as `lum dotfiles list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::dotfiles)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
+    },
+    /// Remove lum's setup.
     #[usage(effect = "destructive")]
     Uninstall {
-        /// App name, as `lum apps list` shows it.
-        #[usage(complete = complete::apps)]
-        app: String,
+        /// Names, as `lum dotfiles list` shows them.
+        #[usage(required = true, value_name = "NAME", complete = complete::dotfiles)]
+        names: Vec<String>,
+        /// Show what would change without changing anything.
+        #[usage(long)]
+        dry_run: bool,
     },
 }
 
@@ -500,142 +460,6 @@ pub enum K1Command {
 }
 
 #[derive(Debug, usage_rs::Subcommands)]
-pub enum FontsCommand {
-    /// List managed fonts and local state.
-    #[usage(effect = "read")]
-    List,
-    /// Install a managed font.
-    #[usage(effect = "write")]
-    Install {
-        /// Font name, as `lum fonts list` shows it.
-        #[usage(complete = complete::fonts)]
-        font: String,
-        /// Reinstall a font that is already installed.
-        #[usage(long)]
-        force: bool,
-    },
-    /// Show where a font installs and whether it is installed.
-    #[usage(effect = "read")]
-    Status {
-        /// Font name, as `lum fonts list` shows it.
-        #[usage(complete = complete::fonts)]
-        font: String,
-    },
-    /// Uninstall a managed font.
-    #[usage(effect = "destructive")]
-    Uninstall {
-        /// Font name, as `lum fonts list` shows it.
-        #[usage(complete = complete::fonts)]
-        font: String,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum DotfilesCommand {
-    /// Make an app's configuration lum's, with the newest scripts: replace what differs and delete
-    /// what lum does not have.
-    #[usage(effect = "destructive")]
-    Install {
-        /// App name, as `lum dotfiles status` shows it.
-        #[usage(complete = complete::dotfiles)]
-        app: String,
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-    /// Show whether each app's configuration is lum's, or what differs in one.
-    #[usage(effect = "read")]
-    Status {
-        /// App name; every app when left out.
-        #[usage(complete = complete::dotfiles)]
-        app: Option<String>,
-    },
-    /// Delete an app's configuration, lum's and any other, for the app's defaults.
-    #[usage(effect = "destructive")]
-    Uninstall {
-        /// App name, as `lum dotfiles status` shows it.
-        #[usage(complete = complete::dotfiles)]
-        app: String,
-    },
-    /// Print the path to an app's config folder.
-    #[usage(effect = "read")]
-    ConfigPath {
-        /// App name, as `lum dotfiles status` shows it.
-        #[usage(complete = complete::dotfiles)]
-        app: String,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum HomebrewCommand {
-    /// Install what is missing, Homebrew included, and uninstall what is not on the list.
-    #[usage(effect = "destructive")]
-    Install {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum MiseCommand {
-    /// Install what is missing, and uninstall what is not on the list.
-    #[usage(effect = "destructive")]
-    Install {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum ZshCommand {
-    /// Write lum's block in .zprofile and .zshrc. The rest of both files stays as it is.
-    #[usage(effect = "write")]
-    Install {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum MacosCommand {
-    /// Have a key that is held down repeat, fast and after a short delay.
-    #[usage(effect = "write")]
-    Keyboard {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-    /// Set the speeds of the mouse, and turn pointer acceleration and natural scrolling off.
-    #[usage(effect = "write")]
-    Mouse {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-    /// Install Rosetta, which programs made for Intel Macs need on Apple silicon.
-    #[usage(effect = "write")]
-    Rosetta {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
-pub enum VscodeCommand {
-    /// Install Ctagapult, lum's extension that finds definitions with ripgrep and ctags.
-    #[usage(effect = "write")]
-    Install {
-        /// Show what would change without changing anything.
-        #[usage(long)]
-        dry_run: bool,
-    },
-}
-
-#[derive(Debug, usage_rs::Subcommands)]
 pub enum VolCommand {
     /// Set the volume back to lum's default: 17 on macOS, 25 elsewhere.
     #[usage(effect = "write")]
@@ -774,28 +598,6 @@ mod tests {
                 command: YtCommand::Video { urls, .. },
             } => assert_eq!(urls, ["urls.txt", "https://x.com/v"]),
             _ => panic!("expected yt video"),
-        }
-    }
-
-    #[test]
-    fn parses_apps_list() {
-        let cli = parse(&["apps", "list"]);
-        assert!(matches!(
-            cli.command,
-            Commands::Apps {
-                command: AppsCommand::List
-            }
-        ));
-    }
-
-    #[test]
-    fn parses_dotfiles_install() {
-        let cli = parse(&["dotfiles", "install", "mpv", "--dry-run"]);
-        match cli.command {
-            Commands::Dotfiles {
-                command: DotfilesCommand::Install { app, dry_run: true },
-            } => assert_eq!(app, "mpv"),
-            _ => panic!("expected dotfiles install"),
         }
     }
 
