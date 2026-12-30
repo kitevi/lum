@@ -1,4 +1,4 @@
-//! `lum setup`'s `k1` item end to end, against a fake root directory, `ethtool` and `sudo`,
+//! `lum setup`'s `disable-k1` item end to end, against a fake root directory, `ethtool` and `sudo`,
 //! so nothing on the real machine changes.
 
 use assert_cmd::Command;
@@ -19,13 +19,13 @@ fn k1_is_only_under_setup() {
 fn k1_is_unavailable_off_linux() {
     Command::cargo_bin("lum")
         .unwrap()
-        .args(["setup", "status", "k1"])
+        .args(["setup", "status", "disable-k1"])
         .assert()
         .success()
         .stdout(contains("unavailable (only supported on Linux)"));
     Command::cargo_bin("lum")
         .unwrap()
-        .args(["setup", "install", "k1", "--yes"])
+        .args(["setup", "install", "disable-k1", "--yes"])
         .assert()
         .code(1)
         .stderr(contains("only supported on Linux"));
@@ -122,12 +122,16 @@ esac"#,
     #[test]
     fn install_switches_k1_off_now_and_at_boot() {
         let fake = Fake::new();
-        fake.setup(&["install", "k1", "--yes"])
+        fake.setup(&["install", "disable-k1", "--yes"])
             .success()
             .stdout(contains("set eth0 to K1 off"))
             .stdout(contains("installed "));
         assert_eq!(fake.flag(), "on");
         let rule = fs::read_to_string(fake.rule()).unwrap();
+        assert_eq!(
+            rule.lines().next().unwrap(),
+            "# Written by `lum setup install disable-k1`; `lum setup uninstall disable-k1` removes it."
+        );
         let ethtool = fake.path("bin/ethtool");
         assert_eq!(
             rule.lines().last().unwrap(),
@@ -143,11 +147,11 @@ esac"#,
     #[test]
     fn install_again_leaves_the_port_alone() {
         let fake = Fake::new();
-        fake.setup(&["install", "k1", "--yes"]).success();
+        fake.setup(&["install", "disable-k1", "--yes"]).success();
         assert_eq!(fake.as_root().len(), 2, "the port and the rule");
-        fake.setup(&["install", "k1", "--yes"])
+        fake.setup(&["install", "disable-k1", "--yes"])
             .success()
-            .stdout("• k1: up to date\n");
+            .stdout("• disable-k1: up to date\n");
         assert!(fake.as_root().is_empty());
     }
 
@@ -155,7 +159,7 @@ esac"#,
     fn install_adds_the_rule_without_a_restart_when_k1_is_off_already() {
         let fake = Fake::new();
         fs::write(fake.path("flag"), "on").unwrap();
-        fake.setup(&["install", "k1", "--yes"]).success();
+        fake.setup(&["install", "disable-k1", "--yes"]).success();
         assert!(fake.rule().exists());
         let ran = fake.as_root();
         assert!(
@@ -167,8 +171,8 @@ esac"#,
     #[test]
     fn uninstall_undoes_install() {
         let fake = Fake::new();
-        fake.setup(&["install", "k1", "--yes"]).success();
-        fake.setup(&["uninstall", "k1", "--yes"])
+        fake.setup(&["install", "disable-k1", "--yes"]).success();
+        fake.setup(&["uninstall", "disable-k1", "--yes"])
             .success()
             .stdout(contains("set eth0 to K1 on"));
         assert_eq!(fake.flag(), "off");
@@ -179,7 +183,7 @@ esac"#,
     fn install_stops_when_sudo_refuses() {
         let fake = Fake::new();
         fake.script("sudo", "exit 1");
-        fake.setup(&["install", "k1", "--yes"])
+        fake.setup(&["install", "disable-k1", "--yes"])
             .code(1)
             .stderr(contains("failed"));
         assert_eq!(fake.flag(), "off");
@@ -190,34 +194,79 @@ esac"#,
     fn status_shows_the_state_and_the_damaged_packets() {
         let fake = Fake::new();
         let counts = "eth0: 7 packets arrived damaged and 1000 intact since boot\n";
-        fake.setup(&["status", "k1"])
+        fake.setup(&["status", "disable-k1"])
             .success()
             .stdout(contains("State:             not installed"))
             .stdout(contains("K1: on\nAt boot: driver default\n"))
             .stdout(contains(counts))
-            .stdout(contains("• k1: would set eth0 to K1 off"))
-            .stdout(contains("• k1: would install "));
-        fake.setup(&["install", "k1", "--yes"]).success();
-        fake.setup(&["status", "k1"])
+            .stdout(contains("• disable-k1: would set eth0 to K1 off"))
+            .stdout(contains("• disable-k1: would install "));
+        fake.setup(&["install", "disable-k1", "--yes"]).success();
+        fake.setup(&["status", "disable-k1"])
             .success()
             .stdout(contains("State:             installed"))
             .stdout(contains("K1: off\nAt boot: off\n"))
             .stdout(contains(counts))
-            .stdout(contains("• k1: up to date\n"));
+            .stdout(contains("• disable-k1: up to date\n"));
     }
 
     #[test]
     fn update_finishes_a_partial_install() {
         let fake = Fake::new();
-        fake.setup(&["install", "k1", "--yes"]).success();
+        fake.setup(&["install", "disable-k1", "--yes"]).success();
         fs::remove_file(fake.rule()).unwrap();
-        fake.setup(&["status", "k1"])
+        fake.setup(&["status", "disable-k1"])
             .success()
             .stdout(contains("State:             outdated"));
-        fake.setup(&["update", "k1", "--yes"])
+        fake.setup(&["update", "disable-k1", "--yes"])
             .success()
             .stdout(contains("installed "));
         assert!(fake.rule().exists());
+    }
+
+    #[test]
+    fn the_old_k1_name_is_not_an_item_name() {
+        let fake = Fake::new();
+        fake.setup(&["status", "k1"])
+            .code(1)
+            .stderr(contains("unknown name \"k1\""))
+            .stderr(contains("disable-k1"));
+        assert!(fake.as_root().is_empty());
+    }
+
+    #[test]
+    fn only_the_rule_lines_decide_whether_the_boot_rule_matches() {
+        let fake = Fake::new();
+        fake.setup(&["install", "disable-k1", "--yes"]).success();
+        fake.as_root();
+        let action = fs::read_to_string(fake.rule())
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap()
+            .to_owned();
+        let legacy = format!("# Written by `lum k1 off`; `lum k1 on` removes it.\n{action}\n");
+        fs::write(fake.rule(), &legacy).unwrap();
+
+        fake.setup(&["status", "disable-k1"])
+            .success()
+            .stdout(contains("State:             installed"))
+            .stdout(contains("• disable-k1: up to date\n"));
+        fake.setup(&["update", "disable-k1", "--yes"])
+            .success()
+            .stdout("• disable-k1: up to date\n");
+        assert!(fake.as_root().is_empty());
+        assert_eq!(fs::read_to_string(fake.rule()).unwrap(), legacy);
+
+        fs::write(
+            fake.rule(),
+            "# comment only is not enough\nACTION==\"add\", SUBSYSTEM==\"net\", RUN+=\"false\"\n",
+        )
+        .unwrap();
+        fake.setup(&["status", "disable-k1"])
+            .success()
+            .stdout(contains("State:             outdated"))
+            .stdout(contains("• disable-k1: would update "));
     }
 
     #[test]
@@ -227,12 +276,14 @@ esac"#,
             "ethtool",
             r#"printf 'Private flags for %s:\ns0ix-enabled: on\n' "$2""#,
         );
-        fake.setup(&["status", "k1"]).success().stdout(contains(
-            "State:             unavailable (no network port here",
-        ));
+        fake.setup(&["status", "disable-k1"])
+            .success()
+            .stdout(contains(
+                "State:             unavailable (no network port here",
+            ));
         for args in [
-            &["install", "k1", "--yes"][..],
-            &["uninstall", "k1", "--yes"],
+            &["install", "disable-k1", "--yes"][..],
+            &["uninstall", "disable-k1", "--yes"],
         ] {
             fake.setup(args)
                 .code(1)

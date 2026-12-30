@@ -40,7 +40,7 @@ fn a_list_is_in_order_of_category_and_name() {
         (
             "setup",
             "OWNERSHIP",
-            &["zsh", "k1", "keyboard", "mouse", "rosetta"],
+            &["zsh", "disable-k1", "keyboard", "mouse", "rosetta"],
         ),
     ] {
         let list = home.lum(&[group, "list"]).success().stderr("");
@@ -143,7 +143,7 @@ fn platform_items_are_visible_and_unavailable_elsewhere() {
     let home = Home::new();
     let list = home.lum(&["setup", "list"]).success();
     let list = String::from_utf8(list.get_output().stdout.clone()).unwrap();
-    for name in ["zsh", "k1", "keyboard", "mouse", "rosetta"] {
+    for name in ["zsh", "disable-k1", "keyboard", "mouse", "rosetta"] {
         assert!(list.contains(name), "{list}");
     }
     if !cfg!(target_os = "macos") {

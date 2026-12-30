@@ -35,7 +35,7 @@ Before changing a subsystem, read its local README:
 - `src/items/README.md` for the `lum vscode`, `lum configuration` and `lum setup` subcommands, and then the README it names for what you change.
 - `src/mise/README.md` for the `lum mise` subcommand.
 - `src/homebrew/README.md` for the `lum homebrew` subcommand.
-- `src/k1/README.md` for the `k1` setup item.
+- `src/k1/README.md` for the `disable-k1` setup item.
 - `src/radio/README.md` for the `lum radio` subcommand.
 - `src/vol/README.md` for the `lum vol` subcommand.
 - `src/yt/README.md` for the `lum yt` subcommand.

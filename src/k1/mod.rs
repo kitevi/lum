@@ -1,4 +1,4 @@
-//! `lum setup`'s `k1` item: switch K1, the idle power saving of Intel's e1000e network ports,
+//! `lum setup`'s `disable-k1` item: switch K1, the idle power saving of Intel's e1000e network ports,
 //! off now and at every boot, or back on. Linux only. See `README.md`.
 
 use std::{fs, io::Write as _, path::Path, path::PathBuf, process::Command};
@@ -18,7 +18,7 @@ const NO_PORT: &str = "no network port here has a driver that can switch K1";
 
 impl Item for K1 {
     fn name(&self) -> &'static str {
-        "k1"
+        "disable-k1"
     }
 
     fn category(&self) -> &'static str {
@@ -49,7 +49,8 @@ impl Item for K1 {
             return Ok(State::Unavailable(NO_PORT.into()));
         }
         let wanted = rule()?;
-        let rule_ok = fs::read_to_string(rule_file()).ok().as_deref() == Some(wanted.as_str());
+        let rule_ok =
+            fs::read_to_string(rule_file()).is_ok_and(|existing| rule_matches(&existing, &wanted));
         let off = ports.iter().all(|port| !port.k1);
         Ok(match (off, rule_ok) {
             (true, true) => State::Installed,
@@ -98,7 +99,10 @@ impl Item for K1 {
                 move |_| set_flag(&name, false),
             );
         }
-        if existing.as_deref() != Some(rule.as_str()) {
+        if !existing
+            .as_deref()
+            .is_some_and(|existing| rule_matches(existing, &rule))
+        {
             let verb = if existing.is_none() { INSTALL } else { UPDATE };
             let what = file.display().to_string();
             plan.step(verb, what, move |_| install_rule(&file, &rule));
@@ -217,11 +221,23 @@ fn rule() -> Result<String> {
     let ethtool =
         which::which("ethtool").context("ethtool not found; install the ethtool package")?;
     Ok(format!(
-        "# Written by `lum setup install k1`; `lum setup uninstall k1` removes it.\n\
+        "# Written by `lum setup install disable-k1`; `lum setup uninstall disable-k1` removes it.\n\
          ACTION==\"add\", SUBSYSTEM==\"net\", DRIVERS==\"{DRIVER}\", \
          RUN+=\"{} --set-priv-flags $name {FLAG} on\"\n",
         ethtool.display()
     ))
+}
+
+/// Whether the rule file runs the wanted command, ignoring comments and blank lines so a header
+/// change from an older lum is not treated as drift.
+fn rule_matches(existing: &str, wanted: &str) -> bool {
+    fn active_lines(text: &str) -> Vec<&str> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect()
+    }
+    active_lines(existing) == active_lines(wanted)
 }
 
 fn rule_file() -> PathBuf {

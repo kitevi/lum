@@ -70,12 +70,12 @@ An item also says whether lum owns all of it (`full`) or only a marked part (`pa
 | `extension` | `blood`, `ctagapult` | vscode | [`src/vscode`](../vscode/README.md) |
 | `config` | `mpv`, `tern` | configuration | [`src/dotfiles`](../dotfiles/README.md) |
 | `config` | `zsh` | setup | [`src/zsh`](../zsh/README.md) |
-| `linux` | `k1` | setup | [`src/k1`](../k1/README.md) |
+| `linux` | `disable-k1` | setup | [`src/k1`](../k1/README.md) |
 | `macos` | `keyboard`, `mouse`, `rosetta` | setup | [`src/macos`](../macos/README.md) |
 
 `mise` and `homebrew` are not items in any group: they have their own [`lum mise`](../mise/README.md) and [`lum homebrew`](../homebrew/README.md) commands, which own the manager itself and its global config or Brewfile. Blood's compiler is on mise's list; its VS Code extension is `blood` under `lum vscode`. Tern's font is not an item either: Fontist installs it through mise, and `lum font` is the direct alias for that install.
 
-`zsh`, `k1`, `keyboard`, `mouse` and `rosetta` are partly lum's, and an install leaves the rest alone. All others, including `mpv` and `tern`, are fully lum's: an install also replaces, deletes or uninstalls what lum did not put there. Tern's plugins are installed and removed through Tern's own command line.
+`zsh`, `disable-k1`, `keyboard`, `mouse` and `rosetta` are partly lum's, and an install leaves the rest alone. All others, including `mpv` and `tern`, are fully lum's: an install also replaces, deletes or uninstalls what lum did not put there. Tern's plugins are installed and removed through Tern's own command line.
 
 Platform support is checked when something runs, not when it is listed: every item is shown on every system, and one not supported here is `unavailable`. Named commands fail with the platform reason before changing anything, and a bare `update` skips it.
 

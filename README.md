@@ -270,7 +270,7 @@ lum configuration uninstall tern           # removes lum's configuration
 | Name | Ownership | What it does | Runs on |
 | --- | --- | --- | --- |
 | `zsh` | partial | writes lum's block in `.zprofile` and `.zshrc`: the environment for mise's tools, VS Code as the editor, vi's keys, the [Starship](https://starship.rs) prompt and a few shortcuts | Linux and macOS |
-| `k1` | partial | switches K1 off, now and at every boot, so Intel e1000e ports stop damaging packets | Linux |
+| `disable-k1` | partial | switches K1 off, now and at every boot, so Intel e1000e ports stop damaging packets | Linux |
 | `keyboard` | partial | has a key that is held down repeat, fast and after a short delay | macOS |
 | `mouse` | partial | sets the speeds of the mouse, and turns pointer acceleration and natural scrolling off | macOS |
 | `rosetta` | partial | installs Rosetta, which programs made for Intel Macs need | macOS on Apple Silicon |
@@ -278,7 +278,7 @@ lum configuration uninstall tern           # removes lum's configuration
 Every setup item is listed on every system; on one it does not support it is `unavailable`, and commands fail with the reason.
 
 - **Partial: lum leaves the rest alone.** In zsh's files only what is between `# >>> lum >>>` and `# <<< lum <<<` is lum's, and what you have after the block can change what it sets.
-- **K1 (Linux).** Some Intel network ports damage the packets they receive because of K1, a power saving that puts part of the port to sleep between packets. A download at full speed hardly shows it, but games and calls lose packets. `lum setup install k1` switches K1 off, now and at every boot, and `lum setup uninstall k1` turns it back on. Switching asks for your sudo password, and the link drops for a few seconds. With K1 off the computer uses more power when idle. `lum setup status k1` shows whether K1 is on and how many packets arrived damaged since boot. See `src/k1/README.md`.
+- **K1 (Linux).** Some Intel network ports damage the packets they receive because of K1, a power saving that puts part of the port to sleep between packets. A download at full speed hardly shows it, but games and calls lose packets. `lum setup install disable-k1` switches K1 off, now and at every boot, and `lum setup uninstall disable-k1` turns it back on. Switching asks for your sudo password, and the link drops for a few seconds. With K1 off the computer uses more power when idle. `lum setup status disable-k1` shows whether K1 is on and how many packets arrived damaged since boot. See `src/k1/README.md`.
 
 ```sh
 lum setup install zsh

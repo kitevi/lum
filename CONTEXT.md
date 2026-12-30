@@ -15,7 +15,7 @@ The tray icon `lum display off` starts on macOS to show which monitors have HiDP
 _Avoid_: Display tray, display daemon, display service, status daemon
 
 **K1**:
-The idle power saving of an Intel network port, between its MAC and its PHY, that `lum setup` switches with the `k1` item. The driver's flag for it reads the other way round: `disable-k1` on is K1 off.
+The idle power saving of an Intel network port, between its MAC and its PHY, that `lum setup` switches with the `disable-k1` item. The driver's flag for it reads the other way round: `disable-k1` on is K1 off.
 _Avoid_: EEE, which is a different power saving, between the port and the router
 
 ## Scope
@@ -65,7 +65,7 @@ _Avoid_: EEE, which is a different power saving, between the port and the router
 ## Display, K1 and backup
 
 - `lum display` uses CoreGraphics modes and root override files, never a virtual display or daemon. Retina is detected by IOKit's default-mode flag; Retina monitors are left alone. `on` is permanent and `off` lasts until logout; the override file is kept. `srgb` only applies where no custom profile is picked, asks yes/no (default no; no terminal writes nothing), keeps picked profiles, and has no reset.
-- The `lum setup` `k1` item is Linux e1000e only: `install` sets the runtime `ethtool` `disable-k1 on` flag and a udev rule for every boot; `uninstall` undoes both; all ports get it; `status` shows the kernel's damaged and intact counters. It replaced the old `lum shaping` and has no tray because K1 should stay off.
+- The `lum setup` `disable-k1` item is Linux e1000e only: `install` sets the runtime `ethtool` `disable-k1 on` flag and a udev rule for every boot; `uninstall` undoes both; all ports get it; `status` shows the kernel's damaged and intact counters. It replaced the old `lum shaping` and has no tray because K1 should stay off.
 - `lum backup restore` treats downloaded archives as untrusted: entries outside the target directory (including `..`) are rejected, extraction happens in a fresh staging directory inside home, only the verified target directory is renamed into place, and nothing else in home is written. Old zzk `.tar.xz` codes are intentionally unsupported; x0.at codes cannot be restored because that host no longer accepts connections.
 
 ## HTTP and TLS
