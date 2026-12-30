@@ -40,7 +40,7 @@ lum homebrew uninstall [--dry-run]
 lum font
 ```
 
-- `list` goes by the machine alone, without the network, so it does not know of a newer release.
+- `list` goes by the machine alone, without the network, so it does not know of a newer release. One exception: when `blood` is installed in VS Code, its `list` checks upstream at most once every 6 hours (with a 15-minute backoff after a failed check) so a new grammar can show as `outdated`.
 - `status` shows one or more in detail: the latest release, or what an install would change.
 - `install` installs what is missing and brings the rest up to date, so a second run changes nothing. For `vscode` and `configuration`, no name installs every item; `setup` always names what it may delete.
 - `update` brings what lum has installed or set up up to date, and skips what is not lum's or is unavailable. Without a name it goes through every item in the group. `lum mise update` and `lum homebrew update` upgrade their list items only when something is outdated.
@@ -59,7 +59,7 @@ Every item has two methods:
 - `state` is local and offline. It says `installed`, `outdated` (an install would change something locally), `unmanaged`, `not installed` or `unavailable`. `Installed` means an install plan is empty locally. A configuration whose app is not on `PATH`, or an item whose platform is not supported, is `unavailable`; `install` and `update` fail before changing anything.
 - `plan` says what an install or update would do, without changing anything. It may ask the network or an external manager. `status` and `--dry-run` print the plan; `install` and `update` execute it. An item can add extra `status` lines after the state.
 
-That keeps `list` honest: a drifted VS Code extension version, missing scripts, extra mise tools and extra Homebrew packages all count as `outdated`. A newer upstream release is not local state; only `status` and `update` look it up.
+That keeps `list` honest: a drifted VS Code extension version, missing scripts, extra mise tools and extra Homebrew packages all count as `outdated`. Except for `blood`'s 6-hour cached grammar target (see above), a newer upstream release is not local state; only `status` and `update` look it up.
 
 An item also says whether lum owns all of it (`full`) or only a marked part (`partial`), and whether it can be uninstalled.
 
@@ -81,7 +81,7 @@ Platform support is checked when something runs, not when it is listed: every it
 
 ## Adding One
 
-Another configuration or setup item is an entry in its catalog. A bundled VS Code extension is another `Extension` in `src/vscode/mod.rs`. Something of a new kind implements `Item` and goes into `Group::items` in `mod.rs`. An app configuration belongs to `Group::Configuration` in `src/dotfiles/catalog.rs`.
+Another configuration or setup item is an entry in its catalog. A bundled VS Code extension is another `Extension` in `src/vscode/mod.rs` (Blood's grammar is `blood` in `src/vscode/blood.rs`). Something of a new kind implements `Item` and goes into `Group::items` in `mod.rs`. An app configuration belongs to `Group::Configuration` in `src/dotfiles/catalog.rs`.
 
 - `state` does without the network, and never fails because something is not installed.
 - `plan` returns the changes an install or update would make. Each step goes through `Plan`, which prints it and leaves it at that in a dry run.

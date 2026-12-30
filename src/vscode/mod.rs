@@ -1,8 +1,8 @@
 //! lum's own VS Code extensions: Ctagapult and Blood's syntax highlighting.
 //!
-//! lum packages each extension from files bundled in the binary. Its manifest carries a real
-//! SemVer version, with build metadata naming its provenance and a hash of the bundled files.
-//! VS Code itself then says which version it has, so lum keeps no record of it.
+//! Ctagapult is packaged from files bundled in the binary. Blood's grammar tracks upstream's
+//! release through a cached check (see blood.rs). VS Code says which version it has, so lum
+//! keeps no other record of it.
 
 use std::{
     fs,
@@ -20,20 +20,19 @@ use crate::{
     process::run_tool,
 };
 
+mod blood;
+pub(crate) use blood::BLOOD;
+
 pub(crate) const NO_CODE: &str = "VS Code's `code` is not on PATH";
 
 /// An open window says nothing itself.
 pub(crate) const RELOAD: &str = "Open VS Code windows keep the old one until they are reloaded.";
-
-/// The Blood release whose extension files are bundled.
-const BLOOD_RELEASE: &str = "blood.0.0.26";
 
 /// A VS Code extension bundled in lum, installed from the files it is made of.
 pub(crate) struct Extension {
     name: &'static str,
     id: &'static str,
     description: &'static str,
-    provenance: Option<&'static str>,
     files: &'static [(&'static str, &'static str)],
 }
 
@@ -41,33 +40,11 @@ pub(crate) static CTAGAPULT: Extension = Extension {
     name: "ctagapult",
     id: "kitevi.ctagapult",
     description: "VS Code extension: Ctrl+click to definitions without a language server",
-    provenance: None,
     files: &[
         ("package.json", include_str!("ctagapult/package.json")),
         ("README.md", include_str!("ctagapult/README.md")),
         ("extension.js", include_str!("ctagapult/extension.js")),
         ("icon.svg", include_str!("ctagapult/icon.svg")),
-    ],
-};
-
-pub(crate) static BLOOD: Extension = Extension {
-    name: "blood",
-    id: "anomalyco.blood",
-    description: "VS Code extension: Blood syntax highlighting",
-    provenance: Some(BLOOD_RELEASE),
-    files: &[
-        ("package.json", include_str!("blood/package.json")),
-        ("README.md", include_str!("blood/README.md")),
-        ("LICENSE", include_str!("blood/LICENSE")),
-        (
-            "blood.tmLanguage.json",
-            include_str!("blood/blood.tmLanguage.json"),
-        ),
-        (
-            "language-configuration.json",
-            include_str!("blood/language-configuration.json"),
-        ),
-        ("icon.svg", include_str!("blood/icon.svg")),
     ],
 };
 
@@ -79,9 +56,8 @@ impl Extension {
             .unwrap_or_else(|| panic!("{} has no {wanted}", self.name))
     }
 
-    /// The extension's real SemVer version, plus build metadata naming its provenance and the
-    /// files it is made of. VS Code keeps build metadata in the version string, and a change to
-    /// any bundled file changes the hash.
+    /// The extension's SemVer version plus a hash of its bundled files. VS Code keeps build
+    /// metadata in the version string, and a change to any bundled file changes the hash.
     fn bundled_version(&self) -> Result<String> {
         let manifest: serde_json::Value = serde_json::from_str(self.file("package.json"))
             .context("failed to parse bundled package.json")?;
@@ -97,15 +73,7 @@ impl Extension {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let mut version = base.to_owned();
-        version.push('+');
-        if let Some(provenance) = self.provenance {
-            version.push_str(provenance);
-            version.push('.');
-        }
-        version.push_str("sha");
-        version.push_str(&hex);
-        Ok(version)
+        Ok(format!("{base}+sha{hex}"))
     }
 
     fn packaged(&self, version: &str) -> Result<Vec<(&'static str, String)>> {

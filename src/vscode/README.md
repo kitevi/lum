@@ -9,12 +9,12 @@
 
 The commands are those of [`lum vscode`](../items/README.md). `install` without a name installs both extensions; `update` without a name updates those lum installed. `install` installs an extension where it is missing or not the one this lum has, so a second run changes nothing. VS Code's `code` has to be on `PATH`; without it, the extensions are `unavailable`.
 
-VS Code is the record. Each `package.json` carries its real SemVer version, and lum appends SemVer build metadata with provenance and a hash of the bundled files:
+VS Code is the record:
 
-- `ctagapult`: `1.0.0+sha<8 hex>`
-- `blood`: `0.1.0+blood.0.0.26.sha<8 hex>`
+- `ctagapult`: `1.0.0+sha<8 hex>`, hashed from its bundled files.
+- `blood`: `0.0.0+blood.sha<8 hex>`, hashed from its grammar, language configuration, normalized manifest and icon. The `0.0.0` is only the SemVer core build metadata needs; it carries no version meaning.
 
-Any change to a bundled file changes the hash and so the version. Build metadata is preserved by `code --list-extensions --show-versions`; SemVer ignores it for precedence, but lum compares the full string and installs with `--force`, so VS Code replaces the old copy.
+Build metadata is preserved by `code --list-extensions --show-versions`; SemVer ignores it for precedence, but lum compares the full string and installs with `--force`, so VS Code replaces the old copy.
 
 Open windows take a new extension up at once, but keep the old version of an updated one until they are reloaded.
 
@@ -57,8 +57,18 @@ Then run `cargo local-install` and `lum vscode install ctagapult`. `package.json
 
 ## Blood
 
-`blood/` is a copy of `editors/textmate` from [anomalyco/blood](https://github.com/anomalyco/blood) at v0.0.26: a manifest, a TextMate grammar, bracket and comment rules, its MIT license and its icon. It has no code and nothing to build. lum bundles it so the extension is installed, updated and removed with `lum vscode` instead of being fetched from GitHub on every install. Its `package.json` keeps upstream's version `0.1.0`; lum appends `+blood.0.0.26.sha<hash>` from the bundled files. Update `BLOOD_RELEASE` in `src/vscode/mod.rs` and `package.json` when vendoring a newer upstream copy.
+`blood` packages upstream's standalone TextMate VS Code extension from `editors/textmate/` of [anomalyco/blood](https://github.com/anomalyco/blood) (MIT): manifest, TextMate grammar, bracket/comment rules, README and license, with lum's bundled `icon.svg` overlaid (upstream's `editors/textmate` has no icon). It has no code and nothing to build; no other editor grammar (`tree-sitter`, `zed`, `nvim`, `sublime`) and no `blood lsp` client is part of it.
+
+One target, cached for 6 hours. The state file is `vscode-blood.json` in lum's platform state folder (`paths::state_dir`):
+
+- **Fresh cache (under 6 hours since `checked_at`, or inside a retry backoff)**: used as is, with no network. `list`, `status`, `install` and `update` all use this one cached target, so `outdated` means an install changes the version and running `update` converges to `installed`.
+- **Stale cache or no cache**: asks GitHub's `releases/latest` for the newest Blood release tag, downloads that tag's archive (`archive/refs/tags/<tag>.tar.gz`, outside the API rate limit), takes regular files of `editors/textmate/` and hashes the functional files. A new Blood release whose grammar/manifest did not change hashes to the same version and does not trigger a reinstall. A failed refresh keeps the old target (or the bundled fallback), leaves `checked_at` alone and sets a 15-minute `retry_after` so being offline does not stall every command. Short timeouts (5s connect, 15s read stall) bound a refresh.
+- **Fallback**: until an upstream fetch has succeeded, lum falls back to the bundled v0.0.26 copy in `blood/` (`checked_at: 0`). After a failed refresh, `status` notes where the grammar came from.
+
+Only when `blood` is installed in VS Code can `state` (`list`) trigger that once-per-6-hour refresh; otherwise `list` does not touch it. Installs go to `code --install-extension <vsix> --force` with `package.json`'s `version` rewritten to `0.0.0+blood.sha<8 hex>`.
+
+`blood/` is the bundled v0.0.26 fallback copy of upstream's `editors/textmate` (plus lum's icon and README note). Refresh its files by copying them from a newer upstream tag if the bundled seed itself should move.
 
 ## Tests
 
-`tests/vscode_cli.rs` has a stand-in for `code` and covers what lum gives to it for both extensions. Nothing covers what Ctagapult finds: try a change of that in a window.
+`tests/vscode_cli.rs` has a stand-in for `code` and covers what lum gives to it for both extensions. It points `LUM_VSCODE_TEST_BLOOD_RELEASE` (release JSON) and `LUM_VSCODE_TEST_BLOOD_ARCHIVE` (tag tarball) at local fixture files and `XDG_STATE_HOME` at a temporary folder; unit tests in `src/vscode/blood.rs` cover unpacking and hashing directly. Nothing covers what Ctagapult finds: try a change of that in a window.

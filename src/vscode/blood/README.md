@@ -13,4 +13,4 @@ This extension comes with [lum](https://github.com/kitevi/lum) and is installed 
 
 ## Source
 
-The grammar, language configuration, license and icon come from [anomalyco/blood](https://github.com/anomalyco/blood) at v0.0.26. lum bundles them so the extension is installed and updated with lum. Its installed version is upstream's `0.1.0` plus `blood.0.0.26` and a hash of these files as SemVer build metadata.
+The grammar, language configuration and license come from [anomalyco/blood](https://github.com/anomalyco/blood) at v0.0.26, with lum's icon. lum bundles this folder as the offline fallback; installed extensions normally track upstream's newest release, versioned `0.0.0+blood.sha<hash>`.

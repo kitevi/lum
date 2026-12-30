@@ -21,7 +21,7 @@ _Avoid_: EEE, which is a different power saving, between the port and the router
 ## Scope
 
 - lum is a thin coordinator over other tools and managers, not an installer framework. `lum packages`/`src/apps`, `lum tools`, the custom font downloader, and `lum repos` were deliberately removed; old command names fail with exit 2 and have no aliases.
-- On macOS, mGBA (`mgba-app`), Snes9x (`snes9x`) and Tern (`stencil-tern`) are Homebrew casks; on Linux and Windows they are user-installed. Blood's compiler comes from mise, while its syntax extension and Ctagapult are bundled in lum under `lum vscode`. DMCA Sans Serif comes from Fontist through mise (`lum font`).
+- On macOS, mGBA (`mgba-app`), Snes9x (`snes9x`) and Tern (`stencil-tern`) are Homebrew casks; on Linux and Windows they are user-installed. Blood's compiler comes from mise; its VS Code syntax extension (tracking upstream's TextMate extension) and Ctagapult (bundled in lum) come from `lum vscode`. DMCA Sans Serif comes from Fontist through mise (`lum font`).
 - lum no longer reads or manages `apps-state.json`, old app launchers, `repos.json`, `repos-watch-state.json` or `~/Documents/CodeMirror`; leave any existing copies alone unless the user asks to delete them.
 
 ## Package managers
@@ -76,5 +76,6 @@ _Avoid_: EEE, which is a different power saving, between the port and the router
 
 ## VS Code extensions
 
-- Extensions are bundled in lum, not installed from the Marketplace: Blood's TextMate grammar (vendored from `anomalyco/blood` at v0.0.26, MIT) and lum's Ctagapult. VS Code is the record (`code --list-extensions --show-versions`); without `code` they are `unavailable`. The version is real SemVer in `package.json` plus build metadata naming provenance and a hash of the bundled files (`1.0.0+sha...`, `0.1.0+blood.0.0.26.sha...`), so any bundled change is a new version; install uses `--force` to replace.
+- Extensions are installed as lum-built `.vsix` packages, not from the Marketplace: lum's Ctagapult (bundled files, version `1.0.0+sha...`) and Blood's TextMate grammar from `anomalyco/blood`'s `editors/textmate` (MIT; version `0.0.0+blood.sha<8 hex>` over functional grammar files only, so releases that do not change the grammar do not churn). VS Code is the record (`code --list-extensions --show-versions`); without `code` they are `unavailable`. Install uses `--force` because SemVer ignores build metadata.
+- Blood's grammar target comes from upstream's latest release (`releases/latest` tag + tag archive outside the API rate limit), cached in `vscode-blood.json` in lum's platform state dir for 6 hours (15-minute backoff on failure, short timeouts, stale cache or bundled v0.0.26 copy as offline fallback). `state`, `status` and `plan` share that one cached target so `update` always converges `outdated` to `installed`; this is the deliberate exception to `list` being strictly network-free.
 - Ctagapult deliberately keeps no language server or index: on a click it uses ripgrep to find candidate files and ctags on those, with regex declarations for variables and context heuristics for definitions. It searches the file's Git repository, finds definitions only (not references or libraries), and reports missing `rg`/`ctags` on demand. `rg` and `ctags` come from `PATH`/mise (Universal Ctags from mise on Linux and macOS; Windows installs it manually).
