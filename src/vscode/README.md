@@ -5,7 +5,7 @@
 | Name | Extension id | What it is |
 | --- | --- | --- |
 | `blood` | `anomalyco.blood` | Syntax highlighting and bracket rules for Blood, from upstream's TextMate extension (MIT) |
-| `ctagapult` | `kitevi.ctagapult` | Ctrl+click to definitions without a language server, using ripgrep and Universal Ctags |
+| `ctagapult` | `kitevi.ctagapult` | Ctrl+click to definitions, implementations and uses without a language server, using ripgrep and Universal Ctags |
 
 The commands are those of [`lum vscode`](../items/README.md). `install` without a name installs both extensions; `update` without a name updates those lum installed. `install` installs an extension where it is missing or not the one this lum has, so a second run changes nothing. VS Code's `code` has to be on `PATH`; without it, the extensions are `unavailable`.
 
@@ -20,7 +20,7 @@ Open windows take a new extension up at once, but keep the old version of an upd
 
 ## Ctagapult
 
-`ctagapult` is a small extension of lum's own that has Ctrl+click go to definitions. It needs no language server and keeps no index. Why it works this way is in [`CONTEXT.md`](../../CONTEXT.md).
+`ctagapult` is a small extension of lum's own that has Ctrl+click go to definitions, and from a definition on to its implementations or uses. It needs no language server and keeps no index. It gets no new rules for the sake of one language; that and why it works this way are in [`CONTEXT.md`](../../CONTEXT.md).
 
 ### What It Needs
 
@@ -36,16 +36,20 @@ Ctrl+click, `F12`, Peek Definition and `gd` of the Vim extension all ask it.
 - **A variable or a parameter** leads to the nearest declaration above it that is still in scope. Regular expressions find it in the file itself, so this works without `rg` and `ctags`.
 - **Anything else**, such as a function, a type, a field or a constant: ripgrep finds the files with the word in them, and ctags parses only those.
 - **Of several definitions with that name**, what stands around the word decides. For `a.close()` that is the type `a` is declared with, and that it is a call. After that, a definition in the same file wins over one in the same folder, and that one over the rest. Where several are left, VS Code lists them.
+- **A definition itself** leads on to what implements or extends it, such as the `impl`s of a Rust trait, and a method of it to the same method there. Where there is nothing of the kind, it leads to its uses: straight to the only one, or to a list of them.
 - **A Rust module** leads to its file, from `mod word;` as well as from a `use`.
+- **Ctrl+hover** shows the comment above a definition and its first lines.
+- **The old side of a diff** in VS Code's Source Control works too, and leads to the definition as it is now.
 - **It searches the Git repository the file is in**, whichever folder is open, or the open folder if there is none. It takes files with the same extension, and for JSP also Java and JavaScript.
 
 ### What It Does Not Do
 
 - It knows the type of a variable only from its declaration, and nothing of what a call returns. `a.b().close()` goes by the name alone, so VS Code may list every `close` there is.
 - It does not look into libraries. Their names lead nowhere, or to something in the repository that has the same name.
-- It does not find references.
+- Uses go by the name alone, so comments and other things with that name are among them. Only those of a variable are exact, and they are looked for in its own file.
+- Ctrl+click on a definition that has implementations does not show its uses. `Shift+F12` does, or Go to References in the right-click menu.
 - It leaves JavaScript and TypeScript to VS Code, which has their language server built in.
-- In a language ctags does not know, such as Blood, it finds only variables.
+- In a language ctags does not know, such as Blood, it finds only variables, and with `Shift+F12` the uses of any name.
 
 `ctagapult/` is the extension: one file of plain JavaScript, with nothing to build or download. Its `README.md` is what VS Code shows on the extension's Details page. This opens a window that has it straight from the folder:
 

@@ -183,7 +183,7 @@ With the shell setup above, `lum env set` and `lum env unset` update the current
 | Name | What it is |
 | --- | --- |
 | `blood` | Syntax highlighting and bracket rules for [Blood](https://blood-lang.org), from upstream's TextMate extension (MIT) |
-| `ctagapult` | Has Ctrl+click in VS Code go to definitions without a language server. It needs ripgrep and [Universal Ctags](https://ctags.io), and says so when one is missing |
+| `ctagapult` | Has Ctrl+click in VS Code go to definitions, and from a definition on to its implementations or uses, without a language server. It needs ripgrep and [Universal Ctags](https://ctags.io), and says so when one is missing |
 
 ```sh
 lum vscode list              # what lum can give VS Code, and which are installed
