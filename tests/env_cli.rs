@@ -127,6 +127,25 @@ fn env_set_deploy_emits_export_and_list_shows_it() {
 }
 
 #[test]
+fn env_set_fireworks_emits_export_and_list_shows_it() {
+    let home = TempDir::new().unwrap();
+
+    lum_with_env(&home)
+        .args(["env", "set", "fireworks", "fw-test"])
+        .assert()
+        .success()
+        .stdout("export FIREWORKS_API_KEY='fw-test'\n");
+
+    lum_with_env(&home)
+        .args(["env", "list"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(
+            "  fireworks   FIREWORKS_API_KEY        = ********",
+        ));
+}
+
+#[test]
 fn env_set_keenable_emits_export_and_list_shows_it() {
     let home = TempDir::new().unwrap();
 
